@@ -3,6 +3,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { JobStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
 import { CompanySetupRequiredException } from '../common/exceptions/company-setup-required.exception';
+import { ForbiddenException } from '@nestjs/common';
 
 type CandidateSkillForMatching = {
     skillId: string;
@@ -383,8 +384,12 @@ export class MatchingService {
             select: { companyId: true },
         });
 
-        if (!recruiter?.companyId) {
-            throw new NotFoundException('Recruiter or company not found');
+        if (!recruiter) {
+            throw new ForbiddenException('Only recruiters can access candidates');
+        }
+
+        if (!recruiter.companyId) {
+            throw new CompanySetupRequiredException();
         }
 
         const now = new Date();

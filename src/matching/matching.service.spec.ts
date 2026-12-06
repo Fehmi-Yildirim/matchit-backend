@@ -299,7 +299,13 @@ describe('MatchingService', () => {
             });
 
             await expect(
-                service.getRecruiterJobs('recruiter-user-1'),
+                service.getCandidatesForJob(
+                    'recruiter-user-1',
+                    'job-1',
+                    1,
+                    20,
+                    'all',
+                ),
             ).rejects.toThrow(new CompanySetupRequiredException());
 
             expect(prismaMock.job.findMany).not.toHaveBeenCalled();

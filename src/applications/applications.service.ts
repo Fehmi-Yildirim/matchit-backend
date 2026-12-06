@@ -447,9 +447,7 @@ export class ApplicationsService {
         }
 
         if (!recruiter.companyId) {
-            throw new ForbiddenException(
-                'Recruiter is not associated with a company',
-            )
+            throw new CompanySetupRequiredException();
         }
 
         const application =
@@ -671,9 +669,7 @@ export class ApplicationsService {
         }
 
         if (!recruiter.companyId) {
-            throw new ForbiddenException(
-                'Recruiter is not associated with a company',
-            )
+            throw new CompanySetupRequiredException();
         }
 
         const application =

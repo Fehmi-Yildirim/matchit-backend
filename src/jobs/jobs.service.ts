@@ -686,7 +686,7 @@ export class JobsService {
     }
 
     if (!recruiter.companyId) {
-      throw new BadRequestException('Recruiter is not assigned to a company');
+      throw new CompanySetupRequiredException();
     }
 
     const job = await this.prisma.job.findFirst({
@@ -746,7 +746,7 @@ export class JobsService {
     }
 
     if (!recruiter.companyId) {
-      throw new BadRequestException('Recruiter is not assigned to a company');
+      throw new CompanySetupRequiredException();
     }
 
     const job = await this.prisma.job.findFirst({
@@ -805,7 +805,7 @@ export class JobsService {
     }
 
     if (!recruiter.companyId) {
-      throw new BadRequestException('Recruiter is not assigned to a company');
+      throw new CompanySetupRequiredException();
     }
 
     const job = await this.prisma.job.findFirst({
@@ -864,7 +864,7 @@ export class JobsService {
     }
 
     if (!recruiter.companyId) {
-      throw new BadRequestException('Recruiter is not assigned to a company');
+      throw new CompanySetupRequiredException();
     }
 
     const job = await this.prisma.job.findFirst({
@@ -925,7 +925,7 @@ export class JobsService {
     }
 
     if (!recruiter.companyId) {
-      throw new BadRequestException('Recruiter is not assigned to a company');
+      throw new CompanySetupRequiredException();
     }
 
     const job = await this.prisma.job.findFirst({
@@ -982,7 +982,7 @@ export class JobsService {
     }
 
     if (!recruiter.companyId) {
-      throw new BadRequestException('Recruiter is not assigned to a company');
+      throw new CompanySetupRequiredException();
     }
 
     const job = await this.prisma.job.findFirst({
@@ -1041,7 +1041,7 @@ export class JobsService {
     }
 
     if (!recruiter.companyId) {
-      throw new BadRequestException('Recruiter is not assigned to a company');
+      throw new CompanySetupRequiredException();
     }
 
     const job = await this.prisma.job.findFirst({
@@ -1169,7 +1169,7 @@ export class JobsService {
     }
 
     if (!recruiter.companyId) {
-      throw new BadRequestException('Recruiter is not assigned to a company');
+      throw new CompanySetupRequiredException();
     }
 
     const job = await this.prisma.job.findFirst({
@@ -1257,7 +1257,7 @@ export class JobsService {
     }
 
     if (!recruiter.companyId) {
-      throw new BadRequestException('Recruiter is not assigned to a company');
+      throw new CompanySetupRequiredException();
     }
 
     const job = await this.prisma.job.findFirst({
@@ -1341,7 +1341,7 @@ export class JobsService {
     }
 
     if (!recruiter.companyId) {
-      throw new BadRequestException('Recruiter is not assigned to a company');
+      throw new CompanySetupRequiredException();
     }
 
     const job = await this.prisma.job.findFirst({
