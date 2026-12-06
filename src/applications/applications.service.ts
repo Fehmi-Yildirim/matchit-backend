@@ -15,6 +15,7 @@ import {
 } from '../../generated/prisma/enums'
 import { PrismaService } from '../database/prisma.service'
 import { CreateApplicationDto } from './dto/create-application.dto'
+import { CompanySetupRequiredException } from '../common/exceptions/company-setup-required.exception';
 
 @Injectable()
 export class ApplicationsService {
@@ -353,9 +354,7 @@ export class ApplicationsService {
         }
 
         if (!recruiter.companyId) {
-            throw new ForbiddenException(
-                'Recruiter is not associated with a company',
-            )
+            throw new CompanySetupRequiredException();
         }
 
         const applications =
@@ -448,9 +447,7 @@ export class ApplicationsService {
         }
 
         if (!recruiter.companyId) {
-            throw new ForbiddenException(
-                'Recruiter is not associated with a company',
-            )
+            throw new CompanySetupRequiredException();
         }
 
         const application =
@@ -672,9 +669,7 @@ export class ApplicationsService {
         }
 
         if (!recruiter.companyId) {
-            throw new ForbiddenException(
-                'Recruiter is not associated with a company',
-            )
+            throw new CompanySetupRequiredException();
         }
 
         const application =
