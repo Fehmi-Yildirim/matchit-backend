@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import { JobStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
+import { CompanySetupRequiredException } from '../common/exceptions/company-setup-required.exception';
 
 type CandidateSkillForMatching = {
     skillId: string;
@@ -287,7 +288,7 @@ export class MatchingService {
         });
 
         if (!recruiter?.companyId) {
-            throw new NotFoundException('Recruiter or company not found');
+            throw new CompanySetupRequiredException();
         }
 
         const now = new Date();

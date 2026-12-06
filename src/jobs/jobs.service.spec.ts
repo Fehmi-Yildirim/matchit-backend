@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from '../database/prisma.service';
 import { JobsService } from './jobs.service';
 import { MatchingService } from '../matching/matching.service';
+import { CompanySetupRequiredException } from '../common/exceptions/company-setup-required.exception';
 
 interface RecruiterRecord {
   id?: string;
@@ -212,7 +213,7 @@ describe('JobsService', () => {
         employmentType: 'FULL_TIME',
         workMode: 'REMOTE',
       }),
-    ).rejects.toThrow('Recruiter is not assigned to a company');
+    ).rejects.toThrow(new CompanySetupRequiredException());
 
     expect(prisma.job.create).not.toHaveBeenCalled();
   });
@@ -349,7 +350,7 @@ describe('JobsService', () => {
     } satisfies RecruiterRecord);
 
     await expect(service.getAll('user-id')).rejects.toThrow(
-      'Recruiter is not assigned to a company',
+      new CompanySetupRequiredException(),
     );
 
     expect(prisma.job.findMany).not.toHaveBeenCalled();
@@ -430,9 +431,9 @@ describe('JobsService', () => {
       companyId: null,
     } satisfies RecruiterRecord);
 
-    await expect(service.getById('user-id', 'job-id')).rejects.toThrow(
-      'Recruiter is not assigned to a company',
-    );
+    await expect(
+      service.getById('user-id', 'job-id'),
+    ).rejects.toThrow(new CompanySetupRequiredException());
 
     expect(prisma.job.findFirst).not.toHaveBeenCalled();
   });
@@ -587,7 +588,7 @@ describe('JobsService', () => {
       service.update('user-id', 'job-id', {
         title: 'Updated Job',
       }),
-    ).rejects.toThrow('Recruiter is not assigned to a company');
+    ).rejects.toThrow(new CompanySetupRequiredException());
 
     expect(prisma.job.findFirst).not.toHaveBeenCalled();
     expect(prisma.job.update).not.toHaveBeenCalled();

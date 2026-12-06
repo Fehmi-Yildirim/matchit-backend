@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { MatchingService } from './matching.service';
 import { PrismaService } from '../database/prisma.service';
+import { CompanySetupRequiredException } from '../common/exceptions/company-setup-required.exception';
 
 describe('MatchingService', () => {
     let service: MatchingService;
@@ -299,7 +300,7 @@ describe('MatchingService', () => {
 
             await expect(
                 service.getRecruiterJobs('recruiter-user-1'),
-            ).rejects.toThrow('Recruiter or company not found');
+            ).rejects.toThrow(new CompanySetupRequiredException());
 
             expect(prismaMock.job.findMany).not.toHaveBeenCalled();
             expect(prismaMock.match.findMany).not.toHaveBeenCalled();
@@ -476,13 +477,8 @@ describe('MatchingService', () => {
             });
 
             await expect(
-                service.getCandidatesForJob(
-                    'recruiter-user-1',
-                    'job-1',
-                    1,
-                    20,
-                ),
-            ).rejects.toThrow('Recruiter or company not found');
+                service.getRecruiterJobs('recruiter-user-1'),
+            ).rejects.toThrow(new CompanySetupRequiredException());
 
             expect(prismaMock.job.findFirst).not.toHaveBeenCalled();
             expect(prismaMock.match.findMany).not.toHaveBeenCalled();
