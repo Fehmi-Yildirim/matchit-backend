@@ -13,13 +13,11 @@ import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(private readonly prisma: PrismaService) {}
 
   async getMe(userId: string) {
     const user = await this.prisma.user.findUnique({
-      where: {
-        id: userId,
-      },
+      where: { id: userId },
       select: {
         id: true,
         email: true,
@@ -44,12 +42,8 @@ export class UsersService {
     const email = dto.email.trim().toLowerCase();
 
     const existingUser = await this.prisma.user.findUnique({
-      where: {
-        email,
-      },
-      select: {
-        id: true,
-      },
+      where: { email },
+      select: { id: true },
     });
 
     if (existingUser) {
@@ -104,9 +98,7 @@ export class UsersService {
     requestingUserRole: UserRole,
   ) {
     const user = await this.prisma.user.findUnique({
-      where: {
-        id,
-      },
+      where: { id },
       select: {
         id: true,
         email: true,
@@ -141,7 +133,7 @@ export class UsersService {
     requestingUserId: string,
     requestingUserRole: UserRole,
   ) {
-    const user = await this.findOne(id, requestingUserId, requestingUserRole);
+    await this.findOne(id, requestingUserId, requestingUserRole);
 
     const data: {
       email?: string;
@@ -156,12 +148,8 @@ export class UsersService {
       const email = dto.email.trim().toLowerCase();
 
       const existingUser = await this.prisma.user.findUnique({
-        where: {
-          email,
-        },
-        select: {
-          id: true,
-        },
+        where: { email },
+        select: { id: true },
       });
 
       if (existingUser && existingUser.id !== id) {
@@ -184,33 +172,22 @@ export class UsersService {
     }
 
     if (dto.role !== undefined) {
-      // Only ADMIN users may change roles.
       if (requestingUserRole !== UserRole.ADMIN) {
         throw new ForbiddenException(
           'Only administrators can change user roles',
         );
       }
 
-      // Prevent the last ADMIN from losing the ADMIN role.
-      if (user.role === UserRole.ADMIN && dto.role !== UserRole.ADMIN) {
-        const adminCount = await this.prisma.user.count({
-          where: {
-            role: UserRole.ADMIN,
-          },
-        });
-
-        if (adminCount <= 1) {
-          throw new ForbiddenException(
-            'The last administrator cannot change their role',
-          );
-        }
+      if (id === requestingUserId) {
+        throw new ForbiddenException(
+          'Administrators cannot change their own role',
+        );
       }
 
       data.role = dto.role;
     }
 
     if (dto.status !== undefined) {
-      // Only ADMIN users may change user status.
       if (requestingUserRole !== UserRole.ADMIN) {
         throw new ForbiddenException(
           'Only administrators can change user status',
@@ -220,10 +197,8 @@ export class UsersService {
       data.status = dto.status;
     }
 
-    return this.prisma.user.update({
-      where: {
-        id,
-      },
+    const updateArgs = {
+      where: { id },
       data,
       select: {
         id: true,
@@ -235,9 +210,58 @@ export class UsersService {
         createdAt: true,
         updatedAt: true,
       },
-    });
-  }
+    };
 
+    // Serialize all role/status changes that could affect active administrators.
+    if (dto.role !== undefined || dto.status !== undefined) {
+      return this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`
+          WITH lock_result AS MATERIALIZED (
+            SELECT pg_advisory_xact_lock(141009)
+          )
+          SELECT 1::int AS lock_acquired
+          FROM lock_result
+        `;
+
+        const currentUser = await tx.user.findUnique({
+          where: { id },
+          select: {
+            role: true,
+            status: true,
+          },
+        });
+
+        if (!currentUser) {
+          throw new NotFoundException('User not found');
+        }
+
+        const willLoseActiveAdminStatus =
+          currentUser.role === UserRole.ADMIN &&
+          currentUser.status === UserStatus.ACTIVE &&
+          ((dto.role !== undefined && dto.role !== UserRole.ADMIN) ||
+            (dto.status !== undefined && dto.status !== UserStatus.ACTIVE));
+
+        if (willLoseActiveAdminStatus) {
+          const activeAdminCount = await tx.user.count({
+            where: {
+              role: UserRole.ADMIN,
+              status: UserStatus.ACTIVE,
+            },
+          });
+
+          if (activeAdminCount <= 1) {
+            throw new ForbiddenException(
+              'The last active administrator cannot be deactivated or demoted',
+            );
+          }
+        }
+
+        return tx.user.update(updateArgs);
+      });
+    }
+
+    return this.prisma.user.update(updateArgs);
+  }
 
   async remove(
     id: string,
@@ -245,50 +269,64 @@ export class UsersService {
     requestingUserRole: UserRole,
   ) {
     if (requestingUserRole !== UserRole.ADMIN) {
-      throw new ForbiddenException(
-        'Only administrators can delete users',
-      );
+      throw new ForbiddenException('Only administrators can delete users');
     }
 
-    const user = await this.findOne(
-      id,
-      requestingUserId,
-      requestingUserRole,
-    );
+    await this.findOne(id, requestingUserId, requestingUserRole);
 
-    // Never allow the last ADMIN to be deleted.
-    if (user.role === UserRole.ADMIN) {
-      const adminCount = await this.prisma.user.count({
-        where: {
-          role: UserRole.ADMIN,
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        WITH lock_result AS MATERIALIZED (
+          SELECT pg_advisory_xact_lock(141009)
+        )
+        SELECT 1::int AS lock_acquired
+        FROM lock_result
+      `;
+
+      const currentUser = await tx.user.findUnique({
+        where: { id },
+        select: {
+          role: true,
+          status: true,
         },
       });
 
-      if (adminCount <= 1) {
-        throw new ForbiddenException(
-          'The last administrator cannot be deleted',
-        );
+      if (!currentUser) {
+        throw new NotFoundException('User not found');
       }
-    }
 
-    // Keep the user row (and its candidate/recruiter history) so related
-    // records remain valid. Authentication already rejects non-ACTIVE users.
-    return this.prisma.user.update({
-      where: {
-        id,
-      },
-      data: {
-        status: UserStatus.DELETED,
-      },
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        role: true,
-        status: true,
-      },
+      if (
+        currentUser.role === UserRole.ADMIN &&
+        currentUser.status === UserStatus.ACTIVE
+      ) {
+        const activeAdminCount = await tx.user.count({
+          where: {
+            role: UserRole.ADMIN,
+            status: UserStatus.ACTIVE,
+          },
+        });
+
+        if (activeAdminCount <= 1) {
+          throw new ForbiddenException(
+            'The last active administrator cannot be deleted',
+          );
+        }
+      }
+
+      return tx.user.update({
+        where: { id },
+        data: {
+          status: UserStatus.DELETED,
+        },
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          role: true,
+          status: true,
+        },
+      });
     });
   }
-
 }

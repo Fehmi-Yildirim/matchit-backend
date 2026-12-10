@@ -123,50 +123,76 @@ async function main(): Promise<void> {
 
     try {
         const existingAdmin = await prisma.user.findFirst({
-            where: { role: 'ADMIN' },
+            where: {
+                role: 'ADMIN',
+                status: 'ACTIVE',
+            },
             select: { id: true, email: true },
         });
 
         if (existingAdmin) {
-            console.log(`ADMIN already exists: ${existingAdmin.email}`);
+            console.log(`Active ADMIN already exists: ${existingAdmin.email}`);
             return;
         }
 
         console.log('');
         console.log('MatchIT - Initial Administrator Setup');
-        console.log('Create the first administrator account.');
+        console.log('Create the first active administrator account.');
         console.log('');
 
         const { email, password } = await collectAdminCredentials();
-
-        const existingUser = await prisma.user.findUnique({
-            where: { email },
-            select: { id: true },
-        });
-
-        if (existingUser) {
-            throw new Error(
-                `${email} already exists but does not have the ADMIN role.`,
-            );
-        }
-
         const passwordHash = await argon2.hash(password);
 
-        const admin = await prisma.user.create({
-            data: {
-                email,
-                passwordHash,
-                firstName: 'Admin',
-                lastName: 'User',
-                role: 'ADMIN',
-                status: 'ACTIVE',
-            },
-            select: {
-                id: true,
-                email: true,
-                role: true,
-                status: true,
-            },
+        const admin = await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`
+                WITH lock_result AS MATERIALIZED (
+                    SELECT pg_advisory_xact_lock(141009)
+                )
+                SELECT 1::int AS lock_acquired
+                FROM lock_result
+            `;
+
+            const activeAdmin = await tx.user.findFirst({
+                where: {
+                    role: 'ADMIN',
+                    status: 'ACTIVE',
+                },
+                select: { id: true, email: true },
+            });
+
+            if (activeAdmin) {
+                throw new Error(
+                    `An active ADMIN already exists: ${activeAdmin.email}`,
+                );
+            }
+
+            const existingUser = await tx.user.findUnique({
+                where: { email },
+                select: { id: true },
+            });
+
+            if (existingUser) {
+                throw new Error(
+                    `${email} already exists but does not have the ADMIN role.`,
+                );
+            }
+
+            return tx.user.create({
+                data: {
+                    email,
+                    passwordHash,
+                    firstName: 'Admin',
+                    lastName: 'User',
+                    role: 'ADMIN',
+                    status: 'ACTIVE',
+                },
+                select: {
+                    id: true,
+                    email: true,
+                    role: true,
+                    status: true,
+                },
+            });
         });
 
         console.log('');

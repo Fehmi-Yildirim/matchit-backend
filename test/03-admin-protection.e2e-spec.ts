@@ -35,7 +35,7 @@ describe('03 - Admin protection (e2e)', () => {
       .expect(403);
 
     expect(response.body.message).toBe(
-      'The last administrator cannot be deleted',
+      'The last active administrator cannot be deleted',
     );
   });
 
@@ -49,7 +49,7 @@ describe('03 - Admin protection (e2e)', () => {
       .expect(403);
 
     expect(response.body.message).toBe(
-      'The last administrator cannot change their role',
+      'Administrators cannot change their own role',
     );
   });
 
