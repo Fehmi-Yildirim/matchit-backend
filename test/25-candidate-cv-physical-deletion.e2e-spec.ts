@@ -22,9 +22,13 @@ describe('25 - Candidate CV physical deletion (e2e)', () => {
   let cvPath: string;
   let absoluteCvPath: string;
 
+  let originalCvUploadDir: string | undefined;
+
   beforeAll(async () => {
     app = await createTestApp();
     prisma = app.get(PrismaService);
+
+    originalCvUploadDir = process.env.CV_UPLOAD_DIR;
 
     storageDirectory = await mkdtemp(join(tmpdir(), 'matchit-cv-deletion-'));
 
@@ -103,6 +107,12 @@ describe('25 - Candidate CV physical deletion (e2e)', () => {
         recursive: true,
         force: true,
       });
+    }
+
+    if (originalCvUploadDir === undefined) {
+      delete process.env.CV_UPLOAD_DIR;
+    } else {
+      process.env.CV_UPLOAD_DIR = originalCvUploadDir;
     }
 
     await app?.close();
