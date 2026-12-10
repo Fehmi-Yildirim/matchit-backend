@@ -2,18 +2,21 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
-
 import { Prisma } from '../../generated/prisma/client';
 import { UserRole, UserStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { unlink } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
   constructor(private readonly prisma: PrismaService) {}
 
   private async lockAdminChanges(tx: Prisma.TransactionClient) {
@@ -24,6 +27,45 @@ export class UsersService {
       SELECT 1::int AS lock_acquired
       FROM lock_result
     `;
+  }
+
+  private getCvStorageRoot(): string {
+    return resolve(process.env.CV_UPLOAD_DIR ?? join(process.cwd(), 'uploads'));
+  }
+
+  private async deleteCvFile(cvPath: string | null): Promise<void> {
+    if (!cvPath) {
+      return;
+    }
+
+    const storageRoot = this.getCvStorageRoot();
+    const filePath = resolve(storageRoot, cvPath);
+
+    // Prevent paths outside the configured CV storage directory.
+    if (!filePath.startsWith(`${storageRoot}${sep}`)) {
+      this.logger.error(
+        `Refusing to delete CV because its storage path is invalid: ${cvPath}`,
+      );
+      return;
+    }
+
+    try {
+      await unlink(filePath);
+    } catch (error) {
+      const code =
+        error instanceof Error && 'code' in error
+          ? (error as NodeJS.ErrnoException).code
+          : undefined;
+
+      if (code === 'ENOENT') {
+        return;
+      }
+
+      this.logger.error(
+        `Failed to delete CV file: ${cvPath}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
   }
 
   async getMe(userId: string) {
@@ -328,7 +370,7 @@ export class UsersService {
       throw new ForbiddenException('Only administrators can delete users');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await this.lockAdminChanges(tx);
 
       const currentUser = await tx.user.findUnique({
@@ -366,6 +408,7 @@ export class UsersService {
         where: { userId: id },
         select: {
           id: true,
+          cvPath: true,
           _count: {
             select: {
               applications: true,
@@ -402,6 +445,8 @@ export class UsersService {
         );
       }
 
+      const cvPath = candidate?.cvPath ?? null;
+
       if (candidate) {
         await tx.candidateSkill.deleteMany({
           where: {
@@ -424,7 +469,7 @@ export class UsersService {
         });
       }
 
-      return tx.user.delete({
+      const deletedUser = await tx.user.delete({
         where: { id },
         select: {
           id: true,
@@ -435,6 +480,16 @@ export class UsersService {
           status: true,
         },
       });
+
+      return {
+        deletedUser,
+        cvPath,
+      };
     });
+
+    // Delete the physical CV file only after the database transaction commits.
+    await this.deleteCvFile(result.cvPath);
+
+    return result.deletedUser;
   }
 }
