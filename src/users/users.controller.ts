@@ -1,4 +1,3 @@
-
 import {
   Body,
   Controller,
@@ -29,7 +28,7 @@ type AuthenticatedRequest = Request & {
 @Controller('users')
 @ApiBearerAuth('access-token')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) { }
+  constructor(private readonly usersService: UsersService) {}
 
   @UseGuards(JwtAuthGuard, DemoReadOnlyGuard)
   @Get('me')
@@ -39,10 +38,7 @@ export class UsersController {
 
   @UseGuards(JwtAuthGuard, DemoReadOnlyGuard)
   @Patch('me')
-  updateMe(
-    @Body() dto: UpdateUserDto,
-    @Req() req: AuthenticatedRequest,
-  ) {
+  updateMe(@Body() dto: UpdateUserDto, @Req() req: AuthenticatedRequest) {
     return this.usersService.update(
       req.user.id,
       dto,
@@ -65,6 +61,20 @@ export class UsersController {
     return this.usersService.findAll();
   }
 
+  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RolesGuard, DemoReadOnlyGuard)
+  @Patch(':id/deactivate')
+  deactivate(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.usersService.deactivate(id, req.user.id, req.user.role);
+  }
+
+  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RolesGuard, DemoReadOnlyGuard)
+  @Patch(':id/reactivate')
+  reactivate(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.usersService.reactivate(id, req.user.id, req.user.role);
+  }
+
   @UseGuards(JwtAuthGuard, DemoReadOnlyGuard)
   @Get(':id')
   findOne(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
@@ -85,10 +95,6 @@ export class UsersController {
   @UseGuards(JwtAuthGuard, RolesGuard, DemoReadOnlyGuard)
   @Delete(':id')
   remove(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
-    return this.usersService.remove(
-      id,
-      req.user.id,
-      req.user.role,
-    );
+    return this.usersService.remove(id, req.user.id, req.user.role);
   }
 }

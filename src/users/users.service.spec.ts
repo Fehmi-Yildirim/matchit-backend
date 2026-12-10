@@ -174,5 +174,27 @@ describe('UsersService', () => {
 
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
+
+    it('forbids an ADMIN from changing their own status', async () => {
+      const admin = {
+        ...user,
+        role: UserRole.ADMIN,
+      };
+
+      prisma.user.findUnique.mockResolvedValue(admin);
+
+      await expect(
+        service.update(
+          'user-1',
+          { status: UserStatus.INACTIVE },
+          'user-1',
+          UserRole.ADMIN,
+        ),
+      ).rejects.toThrow(
+        new ForbiddenException('Administrators cannot change their own status'),
+      );
+
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
   });
 });

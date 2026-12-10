@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
 
+import { Prisma } from '../../generated/prisma/client';
 import { UserRole, UserStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -14,6 +15,16 @@ import { UpdateUserDto } from './dto/update-user.dto';
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async lockAdminChanges(tx: Prisma.TransactionClient) {
+    await tx.$queryRaw`
+      WITH lock_result AS MATERIALIZED (
+        SELECT pg_advisory_xact_lock(141009)
+      )
+      SELECT 1::int AS lock_acquired
+      FROM lock_result
+    `;
+  }
 
   async getMe(userId: string) {
     const user = await this.prisma.user.findUnique({
@@ -135,6 +146,18 @@ export class UsersService {
   ) {
     await this.findOne(id, requestingUserId, requestingUserRole);
 
+    if (id === requestingUserId && dto.role !== undefined) {
+      throw new ForbiddenException(
+        'Administrators cannot change their own role',
+      );
+    }
+
+    if (id === requestingUserId && dto.status !== undefined) {
+      throw new ForbiddenException(
+        'Administrators cannot change their own status',
+      );
+    }
+
     const data: {
       email?: string;
       passwordHash?: string;
@@ -178,12 +201,6 @@ export class UsersService {
         );
       }
 
-      if (id === requestingUserId) {
-        throw new ForbiddenException(
-          'Administrators cannot change their own role',
-        );
-      }
-
       data.role = dto.role;
     }
 
@@ -212,16 +229,9 @@ export class UsersService {
       },
     };
 
-    // Serialize all role/status changes that could affect active administrators.
     if (dto.role !== undefined || dto.status !== undefined) {
       return this.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`
-          WITH lock_result AS MATERIALIZED (
-            SELECT pg_advisory_xact_lock(141009)
-          )
-          SELECT 1::int AS lock_acquired
-          FROM lock_result
-        `;
+        await this.lockAdminChanges(tx);
 
         const currentUser = await tx.user.findUnique({
           where: { id },
@@ -263,6 +273,52 @@ export class UsersService {
     return this.prisma.user.update(updateArgs);
   }
 
+  async deactivate(
+    id: string,
+    requestingUserId: string,
+    requestingUserRole: UserRole,
+  ) {
+    if (requestingUserRole !== UserRole.ADMIN) {
+      throw new ForbiddenException('Only administrators can deactivate users');
+    }
+
+    if (id === requestingUserId) {
+      throw new ForbiddenException(
+        'Administrators cannot change their own status',
+      );
+    }
+
+    return this.update(
+      id,
+      { status: UserStatus.INACTIVE },
+      requestingUserId,
+      requestingUserRole,
+    );
+  }
+
+  async reactivate(
+    id: string,
+    requestingUserId: string,
+    requestingUserRole: UserRole,
+  ) {
+    if (requestingUserRole !== UserRole.ADMIN) {
+      throw new ForbiddenException('Only administrators can reactivate users');
+    }
+
+    if (id === requestingUserId) {
+      throw new ForbiddenException(
+        'Administrators cannot change their own status',
+      );
+    }
+
+    return this.update(
+      id,
+      { status: UserStatus.ACTIVE },
+      requestingUserId,
+      requestingUserRole,
+    );
+  }
+
   async remove(
     id: string,
     requestingUserId: string,
@@ -272,20 +328,13 @@ export class UsersService {
       throw new ForbiddenException('Only administrators can delete users');
     }
 
-    await this.findOne(id, requestingUserId, requestingUserRole);
-
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`
-        WITH lock_result AS MATERIALIZED (
-          SELECT pg_advisory_xact_lock(141009)
-        )
-        SELECT 1::int AS lock_acquired
-        FROM lock_result
-      `;
+      await this.lockAdminChanges(tx);
 
       const currentUser = await tx.user.findUnique({
         where: { id },
         select: {
+          id: true,
           role: true,
           status: true,
         },
@@ -308,16 +357,75 @@ export class UsersService {
 
         if (activeAdminCount <= 1) {
           throw new ForbiddenException(
-            'The last active administrator cannot be deleted',
+            'The last active administrator cannot be permanently deleted',
           );
         }
       }
 
-      return tx.user.update({
-        where: { id },
-        data: {
-          status: UserStatus.DELETED,
+      const candidate = await tx.candidate.findUnique({
+        where: { userId: id },
+        select: {
+          id: true,
+          _count: {
+            select: {
+              applications: true,
+              matches: true,
+            },
+          },
         },
+      });
+
+      if (
+        candidate &&
+        (candidate._count.applications > 0 || candidate._count.matches > 0)
+      ) {
+        throw new ConflictException(
+          'User cannot be deleted because the candidate has applications or matches',
+        );
+      }
+
+      const recruiter = await tx.recruiter.findUnique({
+        where: { userId: id },
+        select: {
+          id: true,
+          _count: {
+            select: {
+              jobs: true,
+            },
+          },
+        },
+      });
+
+      if (recruiter && recruiter._count.jobs > 0) {
+        throw new ConflictException(
+          'User cannot be deleted because the recruiter has jobs',
+        );
+      }
+
+      if (candidate) {
+        await tx.candidateSkill.deleteMany({
+          where: {
+            candidateId: candidate.id,
+          },
+        });
+
+        await tx.candidate.delete({
+          where: {
+            id: candidate.id,
+          },
+        });
+      }
+
+      if (recruiter) {
+        await tx.recruiter.delete({
+          where: {
+            id: recruiter.id,
+          },
+        });
+      }
+
+      return tx.user.delete({
+        where: { id },
         select: {
           id: true,
           email: true,
