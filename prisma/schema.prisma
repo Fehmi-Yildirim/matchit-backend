@@ -22,6 +22,7 @@ enum ContentStatus {
 
 enum UserStatus {
   ACTIVE
+  INACTIVE
   PENDING
   SUSPENDED
   DELETED

@@ -35,7 +35,7 @@ describe('03 - Admin protection (e2e)', () => {
       .expect(403);
 
     expect(response.body.message).toBe(
-      'The last administrator cannot be deleted',
+      'The last active administrator cannot be permanently deleted',
     );
   });
 
@@ -49,7 +49,7 @@ describe('03 - Admin protection (e2e)', () => {
       .expect(403);
 
     expect(response.body.message).toBe(
-      'The last administrator cannot change their role',
+      'Administrators cannot change their own role',
     );
   });
 
@@ -64,6 +64,20 @@ describe('03 - Admin protection (e2e)', () => {
       email: 'admin@example.com',
       role: 'ADMIN',
     });
+  });
+
+  it('should not allow the last ADMIN to change their own status', async () => {
+    const response = await request(app.getHttpServer())
+      .patch(`/api/v1/users/${adminId}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        status: 'INACTIVE',
+      })
+      .expect(403);
+
+    expect(response.body.message).toBe(
+      'Administrators cannot change their own status',
+    );
   });
 
   afterAll(async () => {
