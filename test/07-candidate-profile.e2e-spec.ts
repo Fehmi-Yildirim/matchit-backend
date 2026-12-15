@@ -6,6 +6,8 @@ import * as argon2 from 'argon2';
 import request from 'supertest';
 import { randomBytes } from 'node:crypto';
 import { createTestApp } from './helpers/create-test-app';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 describe('07 - Candidate Profile (e2e)', () => {
   let app: INestApplication;
@@ -241,7 +243,9 @@ describe('07 - Candidate Profile (e2e)', () => {
       .expect(200);
 
     expect(response.headers['content-type']).toMatch(/application\/pdf/);
-    expect(response.headers['content-disposition']).toContain('candidate-cv.pdf');
+    expect(response.headers['content-disposition']).toContain(
+      'candidate-cv.pdf',
+    );
     expect(response.headers['cache-control']).toBe(
       'private, no-store, max-age=0',
     );
@@ -268,6 +272,14 @@ describe('07 - Candidate Profile (e2e)', () => {
     });
 
     expect(oldCandidate?.cvPath).toEqual(expect.any(String));
+
+    const oldCvAbsolutePath = join(
+      process.env.CV_UPLOAD_DIR || join(process.cwd(), 'uploads'),
+      oldCandidate.cvPath,
+    );
+
+    // The old physical CV file must exist before replacement.
+    expect(existsSync(oldCvAbsolutePath)).toBe(true);
 
     secondCvContent = Buffer.from('%PDF-1.7\nreplacement cv content');
 
@@ -307,6 +319,9 @@ describe('07 - Candidate Profile (e2e)', () => {
     expect(updatedCandidate?.cvMimeType).toBe('application/pdf');
     expect(updatedCandidate?.cvSize).toBe(secondCvContent.length);
 
+    // The previous physical CV file must be removed after replacement.
+    expect(existsSync(oldCvAbsolutePath)).toBe(false);
+
     const responseAfterReplace = await request(app.getHttpServer())
       .get('/api/v1/candidates/me/cv')
       .set('Authorization', `Bearer ${candidateToken}`)
@@ -343,7 +358,6 @@ describe('07 - Candidate Profile (e2e)', () => {
       })
       .expect(413);
   });
-
 
   it('should reject access to an expired CV', async () => {
     const expiredAt = new Date(Date.now() - 60 * 1000);
