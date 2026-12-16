@@ -1,12 +1,13 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
-} from '@nestjs/common'
-import { execFile } from 'node:child_process'
-import { createReadStream } from 'node:fs'
+} from '@nestjs/common';
+import { execFile } from 'node:child_process';
+import { createReadStream } from 'node:fs';
 import {
   mkdtemp,
   mkdir,
@@ -14,29 +15,30 @@ import {
   rm,
   unlink,
   writeFile,
-} from 'node:fs/promises'
-import { basename, join, resolve, sep } from 'node:path'
-import { tmpdir } from 'node:os'
-import { pathToFileURL } from 'node:url'
-import { promisify } from 'node:util'
-import { randomUUID } from 'node:crypto'
-import type { Readable } from 'node:stream'
+} from 'node:fs/promises';
+import { basename, join, resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { randomUUID } from 'node:crypto';
+import type { Readable } from 'node:stream';
 
-import { PrismaService } from '../database/prisma.service'
-import { SettingsService } from '../settings/settings.service'
-import { CreateCandidateDto } from './dto/create-candidate.dto'
-import { UpdateCandidateDto } from './dto/update-candidate.dto'
-import { UploadedCandidateCv } from './uploaded-cv.interface'
+import { PrismaService } from '../database/prisma.service';
+import { SettingsService } from '../settings/settings.service';
+import { CreateCandidateDto } from './dto/create-candidate.dto';
+import { UpdateCandidateDto } from './dto/update-candidate.dto';
+import { UploadedCandidateCv } from './uploaded-cv.interface';
+import { UploadedCandidatePhoto } from './uploaded-photo.interface';
 
-const execFileAsync = promisify(execFile)
-const PDF_MIME_TYPE = 'application/pdf'
+const execFileAsync = promisify(execFile);
+const PDF_MIME_TYPE = 'application/pdf';
 
 @Injectable()
 export class CandidatesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
-  ) { }
+  ) {}
 
   async getMe(userId: string) {
     const candidate = await this.prisma.candidate.findUnique({
@@ -59,24 +61,26 @@ export class CandidatesService {
         cvSize: true,
         cvExpiresAt: true,
         cvRetentionConsent: true,
+        photoPath: true,
         cvConsentAt: true,
         createdAt: true,
         updatedAt: true,
       },
-    })
+    });
 
     if (!candidate) {
-      throw new NotFoundException('Candidate profile not found')
+      throw new NotFoundException('Candidate profile not found');
     }
 
     return {
       ...candidate,
+      photoUrl: this.getPhotoUrl(candidate.photoPath),
       cvUrl: this.getCvUrl(
         candidate.id,
         candidate.cvExpiresAt,
         Boolean(candidate.cvOriginalName),
       ),
-    }
+    };
   }
 
   async create(userId: string, dto: CreateCandidateDto) {
@@ -88,26 +92,26 @@ export class CandidatesService {
         id: true,
         role: true,
       },
-    })
+    });
 
     if (!user) {
-      throw new NotFoundException('User not found')
+      throw new NotFoundException('User not found');
     }
 
     if (user.role !== 'CANDIDATE') {
       throw new ForbiddenException(
         'Only candidates can create a candidate profile',
-      )
+      );
     }
 
     const existingCandidate = await this.prisma.candidate.findUnique({
       where: {
         userId,
       },
-    })
+    });
 
     if (existingCandidate) {
-      throw new ConflictException('Candidate profile already exists')
+      throw new ConflictException('Candidate profile already exists');
     }
 
     return this.prisma.candidate.create({
@@ -124,7 +128,7 @@ export class CandidatesService {
           : undefined,
         remotePreference: dto.remotePreference,
       },
-    })
+    });
   }
 
   async updateMe(userId: string, dto: UpdateCandidateDto) {
@@ -132,10 +136,10 @@ export class CandidatesService {
       where: {
         userId,
       },
-    })
+    });
 
     if (!candidate) {
-      throw new NotFoundException('Candidate profile not found')
+      throw new NotFoundException('Candidate profile not found');
     }
 
     return this.prisma.candidate.update({
@@ -154,105 +158,89 @@ export class CandidatesService {
           : undefined,
         remotePreference: dto.remotePreference,
       },
-    })
+    });
   }
 
-  async uploadCv(
-    userId: string,
-    file: UploadedCandidateCv,
-  ) {
+  async uploadCv(userId: string, file: UploadedCandidateCv) {
     const candidate = await this.prisma.candidate.findUnique({
       where: {
         userId,
       },
-    })
+    });
 
     if (!candidate) {
-      throw new NotFoundException('Candidate profile not found')
+      throw new NotFoundException('Candidate profile not found');
     }
 
-    const converted = await this.convertCvToPdf(file)
+    const converted = await this.convertCvToPdf(file);
     const storedName = converted
       ? this.withPdfExtension(file.originalname)
-      : file.originalname
-    const storedBuffer = converted ?? file.buffer
-    const storedMimeType = converted ? PDF_MIME_TYPE : file.mimetype
-    const uploadDirectory = this.getUploadDirectory()
+      : file.originalname;
+    const storedBuffer = converted ?? file.buffer;
+    const storedMimeType = converted ? PDF_MIME_TYPE : file.mimetype;
+    const uploadDirectory = this.getUploadDirectory();
 
     await mkdir(uploadDirectory, {
       recursive: true,
-    })
+    });
 
     const cvPath = join(
       'cvs',
       `${randomUUID()}${this.getFileExtension(storedName)}`,
-    )
+    );
 
-    await writeFile(
-      join(this.getStorageRoot(), cvPath),
-      storedBuffer,
-      {
-        flag: 'wx',
-      },
-    )
+    await writeFile(join(this.getStorageRoot(), cvPath), storedBuffer, {
+      flag: 'wx',
+    });
 
-    const cvRetentionDays =
-      await this.settingsService.getCvRetentionDays()
+    const cvRetentionDays = await this.settingsService.getCvRetentionDays();
 
     const cvExpiresAt = new Date(
-      Date.now() +
-      cvRetentionDays * 24 * 60 * 60 * 1000,
-    )
+      Date.now() + cvRetentionDays * 24 * 60 * 60 * 1000,
+    );
 
-    const cvConsentAt = new Date()
+    const cvConsentAt = new Date();
 
     try {
-      const updatedCandidate =
-        await this.prisma.candidate.update({
-          where: {
-            id: candidate.id,
-          },
-          data: {
-            cvPath,
-            cvOriginalName: file.originalname,
-            cvMimeType: storedMimeType,
-            cvSize: storedBuffer.length,
-            cvExpiresAt,
-            cvRetentionConsent: true,
-            cvConsentAt,
-          },
-          select: {
-            id: true,
-            userId: true,
-            headline: true,
-            summary: true,
-            location: true,
-            salaryMin: true,
-            salaryMax: true,
-            currency: true,
-            availabilityDate: true,
-            remotePreference: true,
-            cvOriginalName: true,
-            cvMimeType: true,
-            cvSize: true,
-            cvExpiresAt: true,
-            cvRetentionConsent: true,
-            cvConsentAt: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        })
+      const updatedCandidate = await this.prisma.candidate.update({
+        where: {
+          id: candidate.id,
+        },
+        data: {
+          cvPath,
+          cvOriginalName: file.originalname,
+          cvMimeType: storedMimeType,
+          cvSize: storedBuffer.length,
+          cvExpiresAt,
+          cvRetentionConsent: true,
+          cvConsentAt,
+        },
+        select: {
+          id: true,
+          userId: true,
+          headline: true,
+          summary: true,
+          location: true,
+          salaryMin: true,
+          salaryMax: true,
+          currency: true,
+          availabilityDate: true,
+          remotePreference: true,
+          cvOriginalName: true,
+          cvMimeType: true,
+          cvSize: true,
+          cvExpiresAt: true,
+          cvRetentionConsent: true,
+          cvConsentAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
 
-      if (
-        candidate.cvPath &&
-        candidate.cvPath !== cvPath
-      ) {
-        await unlink(
-          join(
-            this.getStorageRoot(),
-            candidate.cvPath,
-          ),
-        ).catch(() => undefined)
+      if (candidate.cvPath && candidate.cvPath !== cvPath) {
+        await unlink(join(this.getStorageRoot(), candidate.cvPath)).catch(
+          () => undefined,
+        );
       }
 
       return {
@@ -262,23 +250,18 @@ export class CandidatesService {
           updatedCandidate.cvExpiresAt,
           Boolean(updatedCandidate.cvOriginalName),
         ),
-      }
+      };
     } catch (error) {
-      await unlink(
-        join(
-          this.getStorageRoot(),
-          cvPath,
-        ),
-      ).catch(() => undefined)
+      await unlink(join(this.getStorageRoot(), cvPath)).catch(() => undefined);
 
-      throw error
+      throw error;
     }
   }
 
   async getCv(userId: string): Promise<{
-    stream: Readable
-    mimeType: string
-    originalName: string
+    stream: Readable;
+    mimeType: string;
+    originalName: string;
   }> {
     const candidate = await this.prisma.candidate.findUnique({
       where: {
@@ -291,10 +274,10 @@ export class CandidatesService {
         cvOriginalName: true,
         cvExpiresAt: true,
       },
-    })
+    });
 
     if (!candidate) {
-      throw new NotFoundException('Candidate profile not found')
+      throw new NotFoundException('Candidate profile not found');
     }
 
     if (
@@ -302,40 +285,29 @@ export class CandidatesService {
       !candidate.cvMimeType ||
       !candidate.cvOriginalName
     ) {
-      throw new NotFoundException('CV not found')
+      throw new NotFoundException('CV not found');
     }
 
-    if (
-      candidate.cvExpiresAt &&
-      candidate.cvExpiresAt <= new Date()
-    ) {
-      throw new NotFoundException('CV not found')
+    if (candidate.cvExpiresAt && candidate.cvExpiresAt <= new Date()) {
+      throw new NotFoundException('CV not found');
     }
 
-    const storageRoot = this.getStorageRoot()
+    const storageRoot = this.getStorageRoot();
 
-    const filePath = resolve(
-      storageRoot,
-      candidate.cvPath,
-    )
+    const filePath = resolve(storageRoot, candidate.cvPath);
 
-    if (
-      !filePath.startsWith(
-        `${storageRoot}${sep}`,
-      )
-    ) {
-      throw new InternalServerErrorException(
-        'Invalid CV storage reference',
-      )
+    if (!filePath.startsWith(`${storageRoot}${sep}`)) {
+      throw new InternalServerErrorException('Invalid CV storage reference');
     }
 
     return {
       stream: createReadStream(filePath),
       mimeType: candidate.cvMimeType,
-      originalName: candidate.cvMimeType === PDF_MIME_TYPE
-        ? this.withPdfExtension(basename(candidate.cvOriginalName))
-        : basename(candidate.cvOriginalName),
-    }
+      originalName:
+        candidate.cvMimeType === PDF_MIME_TYPE
+          ? this.withPdfExtension(basename(candidate.cvOriginalName))
+          : basename(candidate.cvOriginalName),
+    };
   }
 
   async deleteCv(userId: string) {
@@ -347,14 +319,14 @@ export class CandidatesService {
         id: true,
         cvPath: true,
       },
-    })
+    });
 
     if (!candidate) {
-      throw new NotFoundException('Candidate profile not found')
+      throw new NotFoundException('Candidate profile not found');
     }
 
     if (!candidate.cvPath) {
-      throw new NotFoundException('CV not found')
+      throw new NotFoundException('CV not found');
     }
 
     await this.prisma.candidate.update({
@@ -370,18 +342,168 @@ export class CandidatesService {
         cvRetentionConsent: false,
         cvConsentAt: null,
       },
-    })
+    });
 
-    await unlink(
-      join(
-        this.getStorageRoot(),
-        candidate.cvPath,
-      ),
-    ).catch(() => undefined)
+    await unlink(join(this.getStorageRoot(), candidate.cvPath)).catch(
+      () => undefined,
+    );
 
     return {
       message: 'CV deleted successfully',
+    };
+  }
+
+  async uploadPhoto(userId: string, file: UploadedCandidatePhoto) {
+    const candidate = await this.prisma.candidate.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        photoPath: true,
+      },
+    });
+
+    if (!candidate) {
+      throw new NotFoundException('Candidate profile not found');
     }
+
+    const extensionByMimeType: Record<string, string> = {
+      'image/jpeg': '.jpg',
+      'image/png': '.png',
+      'image/webp': '.webp',
+    };
+
+    const extension = extensionByMimeType[file.mimetype];
+
+    if (!extension) {
+      throw new BadRequestException('Photo must be JPEG, PNG, or WebP');
+    }
+
+    const uploadDirectory = join(this.getStorageRoot(), 'profile-photos');
+
+    await mkdir(uploadDirectory, { recursive: true });
+
+    const photoPath = join('profile-photos', `${randomUUID()}${extension}`);
+
+    const absolutePath = join(this.getStorageRoot(), photoPath);
+
+    await writeFile(absolutePath, file.buffer, {
+      flag: 'wx',
+    });
+
+    try {
+      const updatedCandidate = await this.prisma.candidate.update({
+        where: { id: candidate.id },
+        data: { photoPath },
+        select: {
+          id: true,
+          photoPath: true,
+        },
+      });
+
+      if (candidate.photoPath) {
+        await unlink(join(this.getStorageRoot(), candidate.photoPath)).catch(
+          () => undefined,
+        );
+      }
+
+      return {
+        message: 'Profile photo uploaded successfully',
+        photoUrl: this.getPhotoUrl(updatedCandidate.photoPath),
+      };
+    } catch (error) {
+      await unlink(absolutePath).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async getPhoto(userId: string): Promise<{
+    stream: Readable;
+    mimeType: string;
+  }> {
+    const candidate = await this.prisma.candidate.findUnique({
+      where: { userId },
+      select: {
+        photoPath: true,
+      },
+    });
+
+    if (!candidate) {
+      throw new NotFoundException('Candidate profile not found');
+    }
+
+    if (!candidate.photoPath) {
+      throw new NotFoundException('Profile photo not found');
+    }
+
+    const storageRoot = this.getStorageRoot();
+    const filePath = resolve(storageRoot, candidate.photoPath);
+
+    if (!filePath.startsWith(`${storageRoot}${sep}`)) {
+      throw new InternalServerErrorException(
+        'Invalid profile photo storage reference',
+      );
+    }
+
+    const extension = this.getFileExtension(candidate.photoPath);
+
+    const mimeTypeByExtension: Record<string, string> = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+    };
+
+    const mimeType = mimeTypeByExtension[extension];
+
+    if (!mimeType) {
+      throw new InternalServerErrorException('Invalid profile photo file type');
+    }
+
+    return {
+      stream: createReadStream(filePath),
+      mimeType,
+    };
+  }
+
+  async deletePhoto(userId: string) {
+    const candidate = await this.prisma.candidate.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        photoPath: true,
+      },
+    });
+
+    if (!candidate) {
+      throw new NotFoundException('Candidate profile not found');
+    }
+
+    if (!candidate.photoPath) {
+      throw new NotFoundException('Profile photo not found');
+    }
+
+    await this.prisma.candidate.update({
+      where: { id: candidate.id },
+      data: {
+        photoPath: null,
+      },
+    });
+
+    await unlink(join(this.getStorageRoot(), candidate.photoPath)).catch(
+      () => undefined,
+    );
+
+    return {
+      message: 'Profile photo deleted successfully',
+    };
+  }
+
+  private getPhotoUrl(photoPath: string | null): string | null {
+    if (!photoPath) {
+      return null;
+    }
+
+    return '/api/v1/candidates/me/photo';
   }
 
   private getCvUrl(
@@ -390,95 +512,83 @@ export class CandidatesService {
     hasCv: boolean,
   ): string | null {
     if (!hasCv) {
-      return null
+      return null;
     }
 
-    if (
-      cvExpiresAt &&
-      cvExpiresAt <= new Date()
-    ) {
-      return null
+    if (cvExpiresAt && cvExpiresAt <= new Date()) {
+      return null;
     }
 
-    return '/api/v1/candidates/me/cv'
+    return '/api/v1/candidates/me/cv';
   }
 
   private getStorageRoot(): string {
-    return resolve(
-      process.env.CV_UPLOAD_DIR ??
-      join(process.cwd(), 'uploads'),
-    )
+    return resolve(process.env.CV_UPLOAD_DIR ?? join(process.cwd(), 'uploads'));
   }
 
   private getUploadDirectory(): string {
-    return join(
-      this.getStorageRoot(),
-      'cvs',
-    )
+    return join(this.getStorageRoot(), 'cvs');
   }
 
-  private getFileExtension(
-    originalName: string,
-  ): string {
-    const extension = originalName
-      .split('.')
-      .pop()
-      ?.toLowerCase()
+  private getFileExtension(originalName: string): string {
+    const extension = originalName.split('.').pop()?.toLowerCase();
 
-    return extension
-      ? `.${extension}`
-      : ''
+    return extension ? `.${extension}` : '';
   }
 
   private async convertCvToPdf(
     file: UploadedCandidateCv,
   ): Promise<Buffer | null> {
-    const extension = this.getFileExtension(file.originalname).toLowerCase()
-    if (extension === '.pdf') return null
+    const extension = this.getFileExtension(file.originalname).toLowerCase();
+    if (extension === '.pdf') return null;
 
-    const workDirectory = await mkdtemp(join(tmpdir(), 'matchit-cv-'))
-    const inputPath = join(workDirectory, `input${extension}`)
-    const outputPath = join(workDirectory, 'input.pdf')
+    const workDirectory = await mkdtemp(join(tmpdir(), 'matchit-cv-'));
+    const inputPath = join(workDirectory, `input${extension}`);
+    const outputPath = join(workDirectory, 'input.pdf');
 
     try {
-      await writeFile(inputPath, file.buffer, { flag: 'wx' })
-      const executable = process.env.LIBREOFFICE_BIN || 'soffice'
+      await writeFile(inputPath, file.buffer, { flag: 'wx' });
+      const executable = process.env.LIBREOFFICE_BIN || 'soffice';
       try {
-        await execFileAsync(executable, [
-          `-env:UserInstallation=${pathToFileURL(join(workDirectory, 'lo-profile')).href}`,
-          '--headless',
-          '--convert-to',
-          'pdf',
-          '--outdir',
-          workDirectory,
-          inputPath,
-        ], { timeout: 30_000, maxBuffer: 1024 * 1024 })
+        await execFileAsync(
+          executable,
+          [
+            `-env:UserInstallation=${pathToFileURL(join(workDirectory, 'lo-profile')).href}`,
+            '--headless',
+            '--convert-to',
+            'pdf',
+            '--outdir',
+            workDirectory,
+            inputPath,
+          ],
+          { timeout: 30_000, maxBuffer: 1024 * 1024 },
+        );
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
           // LibreOffice is optional: preserve the original document if it is not installed.
-          return null
+          return null;
         }
-        throw error
+        throw error;
       }
 
-      const pdf = await readFile(outputPath)
+      const pdf = await readFile(outputPath);
       if (pdf.subarray(0, 5).toString() !== '%PDF-') {
-        throw new Error('Converter did not produce a valid PDF')
+        throw new Error('Converter did not produce a valid PDF');
       }
       if (pdf.length > 10 * 1024 * 1024) {
-        throw new Error('Converted CV exceeds the maximum file size')
+        throw new Error('Converted CV exceeds the maximum file size');
       }
-      return pdf
+      return pdf;
     } catch {
       throw new InternalServerErrorException(
         'Unable to convert the uploaded CV to PDF',
-      )
+      );
     } finally {
-      await rm(workDirectory, { recursive: true, force: true })
+      await rm(workDirectory, { recursive: true, force: true });
     }
   }
 
   private withPdfExtension(fileName: string): string {
-    return `${fileName.replace(/\.[^.]+$/, '')}.pdf`
+    return `${fileName.replace(/\.[^.]+$/, '')}.pdf`;
   }
 }

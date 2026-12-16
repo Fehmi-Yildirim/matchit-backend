@@ -58,6 +58,7 @@ model Candidate {
   currency         String?
   availabilityDate DateTime?
   remotePreference String?
+  photoPath String?
   workExperiences  WorkExperience[]
   educations       Education[]
   certifications   Certification[]
