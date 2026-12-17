@@ -48,8 +48,8 @@ model User {
 }
 
 model Candidate {
-  id               String    @id @default(uuid()) @db.Uuid
-  userId           String    @unique @db.Uuid
+  id               String              @id @default(uuid()) @db.Uuid
+  userId           String              @unique @db.Uuid
   headline         String?
   summary          String?
   location         String?
@@ -58,6 +58,11 @@ model Candidate {
   currency         String?
   availabilityDate DateTime?
   remotePreference String?
+  photoPath String?
+  workExperiences  WorkExperience[]
+  educations       Education[]
+  certifications   Certification[]
+  languages        CandidateLanguage[]
 
   cvPath             String?
   cvOriginalName     String?
@@ -226,6 +231,83 @@ enum CandidateSkillSource {
   ASSESSMENT
   VERIFIED
   RECRUITER_CONFIRMED
+}
+
+model WorkExperience {
+  id             String          @id @default(uuid()) @db.Uuid
+  candidateId    String          @db.Uuid
+  jobTitle       String
+  companyName    String
+  employmentType EmploymentType?
+  startDate      DateTime
+  endDate        DateTime?
+  isCurrent      Boolean         @default(false)
+  description    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId])
+  @@map("candidate_work_experiences")
+}
+
+model Education {
+  id              String    @id @default(uuid()) @db.Uuid
+  candidateId     String    @db.Uuid
+  institutionName String
+  degree          String?
+  fieldOfStudy    String?
+  startDate       DateTime?
+  endDate         DateTime?
+  description     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId])
+  @@map("candidate_educations")
+}
+
+model Certification {
+  id                  String    @id @default(uuid()) @db.Uuid
+  candidateId         String    @db.Uuid
+  name                String
+  issuingOrganization String
+  issueDate           DateTime?
+  expirationDate      DateTime?
+  credentialId        String?
+  credentialUrl       String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId])
+  @@map("candidate_certifications")
+}
+
+model CandidateLanguage {
+  id          String              @id @default(uuid()) @db.Uuid
+  candidateId String              @db.Uuid
+  language    String
+  proficiency LanguageProficiency
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([candidateId, language])
+  @@map("candidate_languages")
+}
+
+enum LanguageProficiency {
+  BASIC
+  CONVERSATIONAL
+  PROFESSIONAL
+  FLUENT
+  NATIVE
 }
 
 model JobRequirement {

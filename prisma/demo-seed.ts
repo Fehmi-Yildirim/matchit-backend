@@ -2,6 +2,8 @@ import 'dotenv/config';
 import * as argon2 from 'argon2';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '../generated/prisma/client';
+import { access, copyFile, mkdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 
 const IDS = {
   company: '11111111-1111-4111-8111-111111111111',
@@ -114,67 +116,215 @@ const candidatesData: {
     years: number;
   }[];
 }[] = [
-    {
-      firstName: 'Emma',
-      lastName: 'Jansen',
-      headline: 'Frontend Developer',
-      summary:
-        'Frontend developer experienced in modern web applications, component architecture and accessible user interfaces.',
-      location: 'Amsterdam',
-      salaryMin: 42000,
-      salaryMax: 52000,
-      skills: [
-        { key: 'react', level: 4, years: 3 },
-        { key: 'typescript', level: 4, years: 3 },
-        { key: 'jest', level: 3, years: 2 },
-        { key: 'git', level: 4, years: 3 },
-      ],
-    },
-    {
-      firstName: 'Lucas',
-      lastName: 'Bakker',
-      headline: 'Full-stack Developer',
-      summary:
-        'Full-stack developer experienced in API development, relational databases and cloud applications.',
-      location: 'Utrecht',
-      salaryMin: 48000,
-      salaryMax: 60000,
-      skills: [
-        { key: 'node', level: 4, years: 4 },
-        { key: 'typescript', level: 4, years: 3 },
-        { key: 'postgres', level: 3, years: 2 },
-        { key: 'docker', level: 3, years: 2 },
-        { key: 'git', level: 4, years: 4 },
-      ],
-    },
-    {
-      firstName: 'Sophie',
-      lastName: 'Visser',
-      headline: 'Junior Backend Developer',
-      summary:
-        'Backend developer with a strong foundation in Python, databases and software testing.',
-      location: 'Rotterdam',
-      salaryMin: 36000,
-      salaryMax: 44000,
-      skills: [
-        { key: 'python', level: 3, years: 2 },
-        { key: 'postgres', level: 3, years: 1 },
-        { key: 'sql', level: 3, years: 2 },
-        { key: 'git', level: 3, years: 2 },
-      ],
-    },
-  ];
+  {
+    firstName: 'Emma',
+    lastName: 'Jansen',
+    headline: 'Frontend Developer',
+    summary:
+      'Frontend developer experienced in modern web applications, component architecture and accessible user interfaces.',
+    location: 'Amsterdam',
+    salaryMin: 42000,
+    salaryMax: 52000,
+    skills: [
+      { key: 'react', level: 4, years: 3 },
+      { key: 'typescript', level: 4, years: 3 },
+      { key: 'jest', level: 3, years: 2 },
+      { key: 'git', level: 4, years: 3 },
+    ],
+  },
+  {
+    firstName: 'Lucas',
+    lastName: 'Bakker',
+    headline: 'Full-stack Developer',
+    summary:
+      'Full-stack developer experienced in API development, relational databases and cloud applications.',
+    location: 'Utrecht',
+    salaryMin: 48000,
+    salaryMax: 60000,
+    skills: [
+      { key: 'node', level: 4, years: 4 },
+      { key: 'typescript', level: 4, years: 3 },
+      { key: 'postgres', level: 3, years: 2 },
+      { key: 'docker', level: 3, years: 2 },
+      { key: 'git', level: 4, years: 4 },
+    ],
+  },
+  {
+    firstName: 'Sophie',
+    lastName: 'Visser',
+    headline: 'Junior Backend Developer',
+    summary:
+      'Backend developer with a strong foundation in Python, databases and software testing.',
+    location: 'Rotterdam',
+    salaryMin: 36000,
+    salaryMax: 44000,
+    skills: [
+      { key: 'python', level: 3, years: 2 },
+      { key: 'postgres', level: 3, years: 1 },
+      { key: 'sql', level: 3, years: 2 },
+      { key: 'git', level: 3, years: 2 },
+    ],
+  },
+];
+
+const professionalProfilesData = [
+  {
+    workExperiences: [
+      {
+        jobTitle: 'Frontend Developer',
+        companyName: 'Bright Web Studio',
+        employmentType: 'FULL_TIME' as const,
+        startDate: new Date('2024-03-01T00:00:00.000Z'),
+        endDate: null,
+        isCurrent: true,
+        description:
+          'Develops React and TypeScript applications, builds reusable UI components and improves accessibility and frontend performance.',
+      },
+      {
+        jobTitle: 'Junior Frontend Developer',
+        companyName: 'PixelCraft Agency',
+        employmentType: 'FULL_TIME' as const,
+        startDate: new Date('2022-09-01T00:00:00.000Z'),
+        endDate: new Date('2024-02-29T00:00:00.000Z'),
+        isCurrent: false,
+        description:
+          'Implemented responsive web pages and collaborated with designers and backend developers.',
+      },
+    ],
+    educations: [
+      {
+        institutionName: 'Hogeschool van Amsterdam',
+        degree: 'Bachelor of Science',
+        fieldOfStudy: 'Communication and Multimedia Design',
+        startDate: new Date('2018-09-01T00:00:00.000Z'),
+        endDate: new Date('2022-07-01T00:00:00.000Z'),
+        description: 'Focus on interaction design and web development.',
+      },
+    ],
+    certifications: [
+      {
+        name: 'Meta Front-End Developer',
+        issuingOrganization: 'Meta',
+        issueDate: new Date('2023-06-01T00:00:00.000Z'),
+        expirationDate: null,
+        credentialId: null,
+        credentialUrl: null,
+      },
+    ],
+    languages: [
+      { language: 'Dutch', proficiency: 'NATIVE' as const },
+      { language: 'English', proficiency: 'FLUENT' as const },
+      { language: 'German', proficiency: 'BASIC' as const },
+    ],
+  },
+  {
+    workExperiences: [
+      {
+        jobTitle: 'Full-stack Developer',
+        companyName: 'CloudBridge Solutions',
+        employmentType: 'FULL_TIME' as const,
+        startDate: new Date('2023-05-01T00:00:00.000Z'),
+        endDate: null,
+        isCurrent: true,
+        description:
+          'Builds REST APIs and full-stack applications using Node.js, TypeScript and PostgreSQL. Supports cloud deployments and automated testing.',
+      },
+      {
+        jobTitle: 'Software Developer',
+        companyName: 'Utrecht Digital Labs',
+        employmentType: 'FULL_TIME' as const,
+        startDate: new Date('2021-08-01T00:00:00.000Z'),
+        endDate: new Date('2023-04-30T00:00:00.000Z'),
+        isCurrent: false,
+        description:
+          'Worked on backend services, database integrations and internal web applications.',
+      },
+    ],
+    educations: [
+      {
+        institutionName: 'Universiteit Utrecht',
+        degree: 'Bachelor of Science',
+        fieldOfStudy: 'Information Science',
+        startDate: new Date('2017-09-01T00:00:00.000Z'),
+        endDate: new Date('2021-07-01T00:00:00.000Z'),
+        description:
+          'Studied software engineering, databases and information systems.',
+      },
+    ],
+    certifications: [
+      {
+        name: 'AWS Certified Cloud Practitioner',
+        issuingOrganization: 'Amazon Web Services',
+        issueDate: new Date('2024-02-01T00:00:00.000Z'),
+        expirationDate: new Date('2027-02-01T00:00:00.000Z'),
+        credentialId: null,
+        credentialUrl: null,
+      },
+    ],
+    languages: [
+      { language: 'Dutch', proficiency: 'NATIVE' as const },
+      { language: 'English', proficiency: 'FLUENT' as const },
+      { language: 'French', proficiency: 'CONVERSATIONAL' as const },
+    ],
+  },
+  {
+    workExperiences: [
+      {
+        jobTitle: 'Junior Backend Developer',
+        companyName: 'DataSpring',
+        employmentType: 'FULL_TIME' as const,
+        startDate: new Date('2025-02-01T00:00:00.000Z'),
+        endDate: null,
+        isCurrent: true,
+        description:
+          'Develops Python backend services, writes SQL queries and contributes to automated testing and API integrations.',
+      },
+      {
+        jobTitle: 'Software Development Intern',
+        companyName: 'Rotterdam Tech Hub',
+        employmentType: 'INTERNSHIP' as const,
+        startDate: new Date('2024-02-01T00:00:00.000Z'),
+        endDate: new Date('2024-08-01T00:00:00.000Z'),
+        isCurrent: false,
+        description:
+          'Assisted with Python development, database testing and technical documentation.',
+      },
+    ],
+    educations: [
+      {
+        institutionName: 'Hogeschool Rotterdam',
+        degree: 'Bachelor of Science',
+        fieldOfStudy: 'Computer Science',
+        startDate: new Date('2021-09-01T00:00:00.000Z'),
+        endDate: new Date('2025-07-01T00:00:00.000Z'),
+        description:
+          'Focus on software development, Python and database technologies.',
+      },
+    ],
+    certifications: [
+      {
+        name: 'Python Essentials 1',
+        issuingOrganization: 'Python Institute',
+        issueDate: new Date('2024-11-01T00:00:00.000Z'),
+        expirationDate: null,
+        credentialId: null,
+        credentialUrl: null,
+      },
+    ],
+    languages: [
+      { language: 'Dutch', proficiency: 'NATIVE' as const },
+      { language: 'English', proficiency: 'PROFESSIONAL' as const },
+      { language: 'Spanish', proficiency: 'BASIC' as const },
+    ],
+  },
+] as const;
 
 const jobsData: {
   title: string;
   description: string;
   location: string;
   employmentType:
-  | 'FULL_TIME'
-  | 'PART_TIME'
-  | 'CONTRACT'
-  | 'FREELANCE'
-  | 'INTERNSHIP';
+    'FULL_TIME' | 'PART_TIME' | 'CONTRACT' | 'FREELANCE' | 'INTERNSHIP';
   workMode: 'REMOTE' | 'HYBRID' | 'ONSITE' | 'FLEXIBLE';
   salaryMin: number;
   salaryMax: number;
@@ -185,357 +335,357 @@ const jobsData: {
     weight: number;
   }[];
 }[] = [
-    {
-      title: 'Frontend Developer',
-      description:
-        'Build modern web applications using React and TypeScript. Work closely with designers and backend developers to create accessible digital products.',
-      location: 'Amsterdam',
-      employmentType: 'FULL_TIME',
-      workMode: 'HYBRID',
-      salaryMin: 42000,
-      salaryMax: 58000,
-      requirements: [
-        { key: 'react', level: 3, required: true, weight: 1 },
-        { key: 'typescript', level: 3, required: true, weight: 1 },
-        { key: 'jest', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Backend Developer',
-      description:
-        'Design and maintain backend services and REST APIs using Node.js, PostgreSQL and modern development tools.',
-      location: 'Utrecht',
-      employmentType: 'FULL_TIME',
-      workMode: 'REMOTE',
-      salaryMin: 45000,
-      salaryMax: 62000,
-      requirements: [
-        { key: 'node', level: 3, required: true, weight: 1 },
-        { key: 'postgres', level: 3, required: true, weight: 1 },
-        { key: 'docker', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Junior Software Developer',
-      description:
-        'A great opportunity for an early-career developer. Work on backend functionality, automated tests and database integrations.',
-      location: 'Rotterdam',
-      employmentType: 'FULL_TIME',
-      workMode: 'HYBRID',
-      salaryMin: 35000,
-      salaryMax: 45000,
-      requirements: [
-        { key: 'python', level: 2, required: true, weight: 1 },
-        { key: 'postgres', level: 2, required: false, weight: 0.5 },
-        { key: 'git', level: 2, required: true, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Senior React Developer',
-      description:
-        'Lead frontend development and help define the architecture of scalable React applications. Mentor other developers and improve engineering standards.',
-      location: 'Amsterdam',
-      employmentType: 'FULL_TIME',
-      workMode: 'FLEXIBLE',
-      salaryMin: 60000,
-      salaryMax: 75000,
-      requirements: [
-        { key: 'react', level: 5, required: true, weight: 1 },
-        { key: 'typescript', level: 4, required: true, weight: 1 },
-        { key: 'jest', level: 3, required: true, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'DevOps Engineer',
-      description:
-        'Improve deployment pipelines and cloud infrastructure. Work with containerization, Kubernetes and automated delivery processes.',
-      location: 'Eindhoven',
-      employmentType: 'FULL_TIME',
-      workMode: 'HYBRID',
-      salaryMin: 50000,
-      salaryMax: 68000,
-      requirements: [
-        { key: 'docker', level: 3, required: true, weight: 1 },
-        { key: 'kubernetes', level: 3, required: true, weight: 1 },
-        { key: 'aws', level: 2, required: false, weight: 0.5 },
-        { key: 'git', level: 3, required: true, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Python Developer',
-      description:
-        'Develop reliable Python services and data integrations. Collaborate with product teams to deliver maintainable software.',
-      location: 'Rotterdam',
-      employmentType: 'FULL_TIME',
-      workMode: 'REMOTE',
-      salaryMin: 43000,
-      salaryMax: 58000,
-      requirements: [
-        { key: 'python', level: 3, required: true, weight: 1 },
-        { key: 'sql', level: 3, required: true, weight: 1 },
-        { key: 'postgres', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Java Software Engineer',
-      description:
-        'Build and maintain enterprise backend applications. Contribute to API design, code quality and automated testing.',
-      location: 'The Hague',
-      employmentType: 'FULL_TIME',
-      workMode: 'HYBRID',
-      salaryMin: 48000,
-      salaryMax: 65000,
-      requirements: [
-        { key: 'java', level: 3, required: true, weight: 1 },
-        { key: 'sql', level: 3, required: true, weight: 1 },
-        { key: 'docker', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Cloud Engineer',
-      description:
-        'Design and operate cloud environments, improve infrastructure reliability and support secure cloud deployments.',
-      location: 'Amsterdam',
-      employmentType: 'FULL_TIME',
-      workMode: 'REMOTE',
-      salaryMin: 52000,
-      salaryMax: 70000,
-      requirements: [
-        { key: 'aws', level: 3, required: true, weight: 1 },
-        { key: 'azure', level: 2, required: false, weight: 0.5 },
-        { key: 'docker', level: 3, required: true, weight: 1 },
-      ],
-    },
-    {
-      title: 'Full-stack Developer',
-      description:
-        'Develop end-to-end product features across frontend and backend systems. Work with modern JavaScript technologies and databases.',
-      location: 'Utrecht',
-      employmentType: 'FULL_TIME',
-      workMode: 'HYBRID',
-      salaryMin: 46000,
-      salaryMax: 62000,
-      requirements: [
-        { key: 'react', level: 3, required: true, weight: 1 },
-        { key: 'node', level: 3, required: true, weight: 1 },
-        { key: 'typescript', level: 3, required: true, weight: 1 },
-        { key: 'postgres', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'C# .NET Developer',
-      description:
-        'Create backend services and business applications using C# and .NET. Help improve application architecture and maintainability.',
-      location: 'Eindhoven',
-      employmentType: 'FULL_TIME',
-      workMode: 'ONSITE',
-      salaryMin: 47000,
-      salaryMax: 63000,
-      requirements: [
-        { key: 'csharp', level: 3, required: true, weight: 1 },
-        { key: 'sql', level: 3, required: true, weight: 1 },
-        { key: 'azure', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Angular Frontend Developer',
-      description:
-        'Build responsive enterprise interfaces using Angular and TypeScript. Collaborate with UX designers and backend engineers.',
-      location: 'Amsterdam',
-      employmentType: 'CONTRACT',
-      workMode: 'HYBRID',
-      salaryMin: 50000,
-      salaryMax: 68000,
-      requirements: [
-        { key: 'angular', level: 3, required: true, weight: 1 },
-        { key: 'typescript', level: 3, required: true, weight: 1 },
-        { key: 'jest', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Database Developer',
-      description:
-        'Design, optimize and maintain relational database solutions. Work on data models, SQL queries and database performance.',
-      location: 'Utrecht',
-      employmentType: 'FULL_TIME',
-      workMode: 'FLEXIBLE',
-      salaryMin: 44000,
-      salaryMax: 60000,
-      requirements: [
-        { key: 'postgres', level: 3, required: true, weight: 1 },
-        { key: 'sql', level: 4, required: true, weight: 1 },
-        { key: 'mongodb', level: 2, required: false, weight: 0.5 },
-      ],
-    },
+  {
+    title: 'Frontend Developer',
+    description:
+      'Build modern web applications using React and TypeScript. Work closely with designers and backend developers to create accessible digital products.',
+    location: 'Amsterdam',
+    employmentType: 'FULL_TIME',
+    workMode: 'HYBRID',
+    salaryMin: 42000,
+    salaryMax: 58000,
+    requirements: [
+      { key: 'react', level: 3, required: true, weight: 1 },
+      { key: 'typescript', level: 3, required: true, weight: 1 },
+      { key: 'jest', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Backend Developer',
+    description:
+      'Design and maintain backend services and REST APIs using Node.js, PostgreSQL and modern development tools.',
+    location: 'Utrecht',
+    employmentType: 'FULL_TIME',
+    workMode: 'REMOTE',
+    salaryMin: 45000,
+    salaryMax: 62000,
+    requirements: [
+      { key: 'node', level: 3, required: true, weight: 1 },
+      { key: 'postgres', level: 3, required: true, weight: 1 },
+      { key: 'docker', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Junior Software Developer',
+    description:
+      'A great opportunity for an early-career developer. Work on backend functionality, automated tests and database integrations.',
+    location: 'Rotterdam',
+    employmentType: 'FULL_TIME',
+    workMode: 'HYBRID',
+    salaryMin: 35000,
+    salaryMax: 45000,
+    requirements: [
+      { key: 'python', level: 2, required: true, weight: 1 },
+      { key: 'postgres', level: 2, required: false, weight: 0.5 },
+      { key: 'git', level: 2, required: true, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Senior React Developer',
+    description:
+      'Lead frontend development and help define the architecture of scalable React applications. Mentor other developers and improve engineering standards.',
+    location: 'Amsterdam',
+    employmentType: 'FULL_TIME',
+    workMode: 'FLEXIBLE',
+    salaryMin: 60000,
+    salaryMax: 75000,
+    requirements: [
+      { key: 'react', level: 5, required: true, weight: 1 },
+      { key: 'typescript', level: 4, required: true, weight: 1 },
+      { key: 'jest', level: 3, required: true, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'DevOps Engineer',
+    description:
+      'Improve deployment pipelines and cloud infrastructure. Work with containerization, Kubernetes and automated delivery processes.',
+    location: 'Eindhoven',
+    employmentType: 'FULL_TIME',
+    workMode: 'HYBRID',
+    salaryMin: 50000,
+    salaryMax: 68000,
+    requirements: [
+      { key: 'docker', level: 3, required: true, weight: 1 },
+      { key: 'kubernetes', level: 3, required: true, weight: 1 },
+      { key: 'aws', level: 2, required: false, weight: 0.5 },
+      { key: 'git', level: 3, required: true, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Python Developer',
+    description:
+      'Develop reliable Python services and data integrations. Collaborate with product teams to deliver maintainable software.',
+    location: 'Rotterdam',
+    employmentType: 'FULL_TIME',
+    workMode: 'REMOTE',
+    salaryMin: 43000,
+    salaryMax: 58000,
+    requirements: [
+      { key: 'python', level: 3, required: true, weight: 1 },
+      { key: 'sql', level: 3, required: true, weight: 1 },
+      { key: 'postgres', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Java Software Engineer',
+    description:
+      'Build and maintain enterprise backend applications. Contribute to API design, code quality and automated testing.',
+    location: 'The Hague',
+    employmentType: 'FULL_TIME',
+    workMode: 'HYBRID',
+    salaryMin: 48000,
+    salaryMax: 65000,
+    requirements: [
+      { key: 'java', level: 3, required: true, weight: 1 },
+      { key: 'sql', level: 3, required: true, weight: 1 },
+      { key: 'docker', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Cloud Engineer',
+    description:
+      'Design and operate cloud environments, improve infrastructure reliability and support secure cloud deployments.',
+    location: 'Amsterdam',
+    employmentType: 'FULL_TIME',
+    workMode: 'REMOTE',
+    salaryMin: 52000,
+    salaryMax: 70000,
+    requirements: [
+      { key: 'aws', level: 3, required: true, weight: 1 },
+      { key: 'azure', level: 2, required: false, weight: 0.5 },
+      { key: 'docker', level: 3, required: true, weight: 1 },
+    ],
+  },
+  {
+    title: 'Full-stack Developer',
+    description:
+      'Develop end-to-end product features across frontend and backend systems. Work with modern JavaScript technologies and databases.',
+    location: 'Utrecht',
+    employmentType: 'FULL_TIME',
+    workMode: 'HYBRID',
+    salaryMin: 46000,
+    salaryMax: 62000,
+    requirements: [
+      { key: 'react', level: 3, required: true, weight: 1 },
+      { key: 'node', level: 3, required: true, weight: 1 },
+      { key: 'typescript', level: 3, required: true, weight: 1 },
+      { key: 'postgres', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'C# .NET Developer',
+    description:
+      'Create backend services and business applications using C# and .NET. Help improve application architecture and maintainability.',
+    location: 'Eindhoven',
+    employmentType: 'FULL_TIME',
+    workMode: 'ONSITE',
+    salaryMin: 47000,
+    salaryMax: 63000,
+    requirements: [
+      { key: 'csharp', level: 3, required: true, weight: 1 },
+      { key: 'sql', level: 3, required: true, weight: 1 },
+      { key: 'azure', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Angular Frontend Developer',
+    description:
+      'Build responsive enterprise interfaces using Angular and TypeScript. Collaborate with UX designers and backend engineers.',
+    location: 'Amsterdam',
+    employmentType: 'CONTRACT',
+    workMode: 'HYBRID',
+    salaryMin: 50000,
+    salaryMax: 68000,
+    requirements: [
+      { key: 'angular', level: 3, required: true, weight: 1 },
+      { key: 'typescript', level: 3, required: true, weight: 1 },
+      { key: 'jest', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Database Developer',
+    description:
+      'Design, optimize and maintain relational database solutions. Work on data models, SQL queries and database performance.',
+    location: 'Utrecht',
+    employmentType: 'FULL_TIME',
+    workMode: 'FLEXIBLE',
+    salaryMin: 44000,
+    salaryMax: 60000,
+    requirements: [
+      { key: 'postgres', level: 3, required: true, weight: 1 },
+      { key: 'sql', level: 4, required: true, weight: 1 },
+      { key: 'mongodb', level: 2, required: false, weight: 0.5 },
+    ],
+  },
 
-    // Additional demo jobs for candidate-match pagination.
+  // Additional demo jobs for candidate-match pagination.
 
-    {
-      title: 'React UI Developer',
-      description:
-        'Build reusable React components and accessible user interfaces for modern web applications.',
-      location: 'Amsterdam',
-      employmentType: 'FULL_TIME',
-      workMode: 'HYBRID',
-      salaryMin: 43000,
-      salaryMax: 57000,
-      requirements: [
-        { key: 'react', level: 3, required: true, weight: 1 },
-        { key: 'typescript', level: 3, required: true, weight: 1 },
-        { key: 'git', level: 2, required: true, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Frontend Engineer',
-      description:
-        'Develop maintainable frontend features with React, TypeScript and automated testing.',
-      location: 'Utrecht',
-      employmentType: 'FULL_TIME',
-      workMode: 'REMOTE',
-      salaryMin: 44000,
-      salaryMax: 59000,
-      requirements: [
-        { key: 'react', level: 4, required: true, weight: 1 },
-        { key: 'typescript', level: 3, required: true, weight: 1 },
-        { key: 'jest', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Junior Frontend Developer',
-      description:
-        'Help create responsive web interfaces and learn from an experienced frontend team.',
-      location: 'Rotterdam',
-      employmentType: 'FULL_TIME',
-      workMode: 'HYBRID',
-      salaryMin: 36000,
-      salaryMax: 46000,
-      requirements: [
-        { key: 'react', level: 2, required: true, weight: 1 },
-        { key: 'typescript', level: 2, required: true, weight: 1 },
-        { key: 'git', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'React and TypeScript Specialist',
-      description:
-        'Create high-quality applications with React and TypeScript and contribute to frontend standards.',
-      location: 'Amsterdam',
-      employmentType: 'CONTRACT',
-      workMode: 'FLEXIBLE',
-      salaryMin: 50000,
-      salaryMax: 67000,
-      requirements: [
-        { key: 'react', level: 4, required: true, weight: 1 },
-        { key: 'typescript', level: 4, required: true, weight: 1 },
-        { key: 'jest', level: 3, required: true, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Web Application Developer',
-      description:
-        'Work on modern web applications with a focus on frontend quality and reliable testing.',
-      location: 'Haarlem',
-      employmentType: 'FULL_TIME',
-      workMode: 'HYBRID',
-      salaryMin: 42000,
-      salaryMax: 56000,
-      requirements: [
-        { key: 'react', level: 3, required: true, weight: 1 },
-        { key: 'jest', level: 2, required: true, weight: 0.5 },
-        { key: 'git', level: 3, required: true, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Frontend Software Engineer',
-      description:
-        'Build scalable frontend solutions and collaborate with backend engineers and designers.',
-      location: 'Leiden',
-      employmentType: 'FULL_TIME',
-      workMode: 'REMOTE',
-      salaryMin: 45000,
-      salaryMax: 60000,
-      requirements: [
-        { key: 'react', level: 3, required: true, weight: 1 },
-        { key: 'typescript', level: 4, required: true, weight: 1 },
-        { key: 'git', level: 3, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'UI Engineer',
-      description:
-        'Deliver polished user experiences with reusable components and a strong focus on code quality.',
-      location: 'Amsterdam',
-      employmentType: 'FULL_TIME',
-      workMode: 'ONSITE',
-      salaryMin: 43000,
-      salaryMax: 58000,
-      requirements: [
-        { key: 'react', level: 3, required: true, weight: 1 },
-        { key: 'typescript', level: 3, required: true, weight: 1 },
-        { key: 'jest', level: 3, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Frontend Test Engineer',
-      description:
-        'Improve frontend reliability through component testing and collaboration with development teams.',
-      location: 'Utrecht',
-      employmentType: 'FULL_TIME',
-      workMode: 'HYBRID',
-      salaryMin: 41000,
-      salaryMax: 55000,
-      requirements: [
-        { key: 'jest', level: 3, required: true, weight: 1 },
-        { key: 'typescript', level: 3, required: true, weight: 1 },
-        { key: 'git', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'JavaScript Application Developer',
-      description:
-        'Develop modern browser-based applications and contribute to frontend architecture.',
-      location: 'Amsterdam',
-      employmentType: 'FULL_TIME',
-      workMode: 'REMOTE',
-      salaryMin: 42000,
-      salaryMax: 57000,
-      requirements: [
-        { key: 'react', level: 3, required: true, weight: 1 },
-        { key: 'typescript', level: 3, required: true, weight: 1 },
-        { key: 'git', level: 4, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Frontend Product Developer',
-      description:
-        'Collaborate with product and design teams to build accessible and maintainable interfaces.',
-      location: 'Amstelveen',
-      employmentType: 'FULL_TIME',
-      workMode: 'HYBRID',
-      salaryMin: 44000,
-      salaryMax: 59000,
-      requirements: [
-        { key: 'react', level: 4, required: true, weight: 1 },
-        { key: 'typescript', level: 3, required: true, weight: 1 },
-        { key: 'jest', level: 2, required: false, weight: 0.5 },
-      ],
-    },
-    {
-      title: 'Web Frontend Specialist',
-      description:
-        'Maintain and extend a modern frontend platform with reusable components and automated tests.',
-      location: 'Haarlem',
-      employmentType: 'FULL_TIME',
-      workMode: 'FLEXIBLE',
-      salaryMin: 45000,
-      salaryMax: 61000,
-      requirements: [
-        { key: 'react', level: 3, required: true, weight: 1 },
-        { key: 'typescript', level: 4, required: true, weight: 1 },
-        { key: 'git', level: 3, required: true, weight: 0.5 },
-      ],
-    },
-  ];
+  {
+    title: 'React UI Developer',
+    description:
+      'Build reusable React components and accessible user interfaces for modern web applications.',
+    location: 'Amsterdam',
+    employmentType: 'FULL_TIME',
+    workMode: 'HYBRID',
+    salaryMin: 43000,
+    salaryMax: 57000,
+    requirements: [
+      { key: 'react', level: 3, required: true, weight: 1 },
+      { key: 'typescript', level: 3, required: true, weight: 1 },
+      { key: 'git', level: 2, required: true, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Frontend Engineer',
+    description:
+      'Develop maintainable frontend features with React, TypeScript and automated testing.',
+    location: 'Utrecht',
+    employmentType: 'FULL_TIME',
+    workMode: 'REMOTE',
+    salaryMin: 44000,
+    salaryMax: 59000,
+    requirements: [
+      { key: 'react', level: 4, required: true, weight: 1 },
+      { key: 'typescript', level: 3, required: true, weight: 1 },
+      { key: 'jest', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Junior Frontend Developer',
+    description:
+      'Help create responsive web interfaces and learn from an experienced frontend team.',
+    location: 'Rotterdam',
+    employmentType: 'FULL_TIME',
+    workMode: 'HYBRID',
+    salaryMin: 36000,
+    salaryMax: 46000,
+    requirements: [
+      { key: 'react', level: 2, required: true, weight: 1 },
+      { key: 'typescript', level: 2, required: true, weight: 1 },
+      { key: 'git', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'React and TypeScript Specialist',
+    description:
+      'Create high-quality applications with React and TypeScript and contribute to frontend standards.',
+    location: 'Amsterdam',
+    employmentType: 'CONTRACT',
+    workMode: 'FLEXIBLE',
+    salaryMin: 50000,
+    salaryMax: 67000,
+    requirements: [
+      { key: 'react', level: 4, required: true, weight: 1 },
+      { key: 'typescript', level: 4, required: true, weight: 1 },
+      { key: 'jest', level: 3, required: true, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Web Application Developer',
+    description:
+      'Work on modern web applications with a focus on frontend quality and reliable testing.',
+    location: 'Haarlem',
+    employmentType: 'FULL_TIME',
+    workMode: 'HYBRID',
+    salaryMin: 42000,
+    salaryMax: 56000,
+    requirements: [
+      { key: 'react', level: 3, required: true, weight: 1 },
+      { key: 'jest', level: 2, required: true, weight: 0.5 },
+      { key: 'git', level: 3, required: true, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Frontend Software Engineer',
+    description:
+      'Build scalable frontend solutions and collaborate with backend engineers and designers.',
+    location: 'Leiden',
+    employmentType: 'FULL_TIME',
+    workMode: 'REMOTE',
+    salaryMin: 45000,
+    salaryMax: 60000,
+    requirements: [
+      { key: 'react', level: 3, required: true, weight: 1 },
+      { key: 'typescript', level: 4, required: true, weight: 1 },
+      { key: 'git', level: 3, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'UI Engineer',
+    description:
+      'Deliver polished user experiences with reusable components and a strong focus on code quality.',
+    location: 'Amsterdam',
+    employmentType: 'FULL_TIME',
+    workMode: 'ONSITE',
+    salaryMin: 43000,
+    salaryMax: 58000,
+    requirements: [
+      { key: 'react', level: 3, required: true, weight: 1 },
+      { key: 'typescript', level: 3, required: true, weight: 1 },
+      { key: 'jest', level: 3, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Frontend Test Engineer',
+    description:
+      'Improve frontend reliability through component testing and collaboration with development teams.',
+    location: 'Utrecht',
+    employmentType: 'FULL_TIME',
+    workMode: 'HYBRID',
+    salaryMin: 41000,
+    salaryMax: 55000,
+    requirements: [
+      { key: 'jest', level: 3, required: true, weight: 1 },
+      { key: 'typescript', level: 3, required: true, weight: 1 },
+      { key: 'git', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'JavaScript Application Developer',
+    description:
+      'Develop modern browser-based applications and contribute to frontend architecture.',
+    location: 'Amsterdam',
+    employmentType: 'FULL_TIME',
+    workMode: 'REMOTE',
+    salaryMin: 42000,
+    salaryMax: 57000,
+    requirements: [
+      { key: 'react', level: 3, required: true, weight: 1 },
+      { key: 'typescript', level: 3, required: true, weight: 1 },
+      { key: 'git', level: 4, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Frontend Product Developer',
+    description:
+      'Collaborate with product and design teams to build accessible and maintainable interfaces.',
+    location: 'Amstelveen',
+    employmentType: 'FULL_TIME',
+    workMode: 'HYBRID',
+    salaryMin: 44000,
+    salaryMax: 59000,
+    requirements: [
+      { key: 'react', level: 4, required: true, weight: 1 },
+      { key: 'typescript', level: 3, required: true, weight: 1 },
+      { key: 'jest', level: 2, required: false, weight: 0.5 },
+    ],
+  },
+  {
+    title: 'Web Frontend Specialist',
+    description:
+      'Maintain and extend a modern frontend platform with reusable components and automated tests.',
+    location: 'Haarlem',
+    employmentType: 'FULL_TIME',
+    workMode: 'FLEXIBLE',
+    salaryMin: 45000,
+    salaryMax: 61000,
+    requirements: [
+      { key: 'react', level: 3, required: true, weight: 1 },
+      { key: 'typescript', level: 4, required: true, weight: 1 },
+      { key: 'git', level: 3, required: true, weight: 0.5 },
+    ],
+  },
+];
 
 function generateSkillSlug(name: string): string {
   return name
@@ -583,10 +733,7 @@ async function seedCandidateMatches(
     });
 
     const candidateSkillsById = new Map(
-      candidateSkills.map((skill) => [
-        skill.skillId,
-        skill.proficiencyLevel,
-      ]),
+      candidateSkills.map((skill) => [skill.skillId, skill.proficiencyLevel]),
     );
 
     for (const job of jobs) {
@@ -642,10 +789,7 @@ async function seedCandidateMatches(
           required: requirement.required,
         };
 
-        if (
-          candidateLevel !== null &&
-          candidateLevel >= minimumLevel
-        ) {
+        if (candidateLevel !== null && candidateLevel >= minimumLevel) {
           strengths.push(detail);
         } else {
           gaps.push(detail);
@@ -864,10 +1008,7 @@ async function main() {
               !userByEmail ||
               userById.id !== userByEmail.id ||
               userById.role !== 'CANDIDATE' ||
-              !(await argon2.verify(
-                userById.passwordHash,
-                candidatePassword,
-              ))
+              !(await argon2.verify(userById.passwordHash, candidatePassword))
             ) {
               throw new Error(
                 `Candidate account collision or password mismatch detected for candidate ${index + 1}.`,
@@ -929,6 +1070,111 @@ async function main() {
           }
 
           candidateProfileIds.push(ids.profile);
+
+          // EMMA'S DEMO PROFILE PHOTO
+
+          if (index === 0) {
+            const candidateProfile = await tx.candidate.findUnique({
+              where: { id: ids.profile },
+              select: { photoPath: true },
+            });
+
+            if (candidateProfile && !candidateProfile.photoPath) {
+              const sourcePath = resolve(
+                process.cwd(),
+                'prisma',
+                'assets',
+                'emma-jansen-placeholder.png',
+              );
+
+              await access(sourcePath);
+
+              const storageRoot = resolve(
+                process.env.CV_UPLOAD_DIR ?? join(process.cwd(), 'uploads'),
+              );
+
+              const photoPath = join(
+                'profile-photos',
+                'emma-jansen-placeholder.png',
+              );
+
+              const destinationDirectory = join(storageRoot, 'profile-photos');
+
+              await mkdir(destinationDirectory, { recursive: true });
+
+              await copyFile(sourcePath, join(storageRoot, photoPath));
+
+              await tx.candidate.update({
+                where: { id: ids.profile },
+                data: { photoPath },
+              });
+
+              console.log('Emma Jansen profile photo configured.');
+            }
+          }
+        }
+
+        // PROFESSIONAL PROFILES
+
+        for (let index = 0; index < professionalProfilesData.length; index++) {
+          const candidateId = candidateProfileIds[index];
+          const profile = professionalProfilesData[index];
+
+          const [
+            workExperienceCount,
+            educationCount,
+            certificationCount,
+            languageCount,
+          ] = await Promise.all([
+            tx.workExperience.count({ where: { candidateId } }),
+            tx.education.count({ where: { candidateId } }),
+            tx.certification.count({ where: { candidateId } }),
+            tx.candidateLanguage.count({ where: { candidateId } }),
+          ]);
+
+          if (workExperienceCount === 0) {
+            await tx.workExperience.createMany({
+              data: profile.workExperiences.map((experience) => ({
+                candidateId,
+                ...experience,
+              })),
+            });
+          }
+
+          if (educationCount === 0) {
+            await tx.education.createMany({
+              data: profile.educations.map((education) => ({
+                candidateId,
+                ...education,
+              })),
+            });
+          }
+
+          if (certificationCount === 0) {
+            await tx.certification.createMany({
+              data: profile.certifications.map((certification) => ({
+                candidateId,
+                ...certification,
+              })),
+            });
+          }
+
+          if (languageCount === 0) {
+            await tx.candidateLanguage.createMany({
+              data: profile.languages.map((language) => ({
+                candidateId,
+                ...language,
+              })),
+            });
+          }
+
+          console.log(
+            `Professional profile ${index + 1}: ` +
+              `${profile.workExperiences.length} work experiences, ` +
+              `${profile.educations.length} educations, ` +
+              `${profile.certifications.length} certifications, ` +
+              `${profile.languages.length} languages configured.`,
+          );
         }
 
         // SKILLS
