@@ -72,9 +72,11 @@ export class CandidatesService {
       throw new NotFoundException('Candidate profile not found');
     }
 
+    const { photoPath, ...profile } = candidate;
+
     return {
-      ...candidate,
-      photoUrl: this.getPhotoUrl(candidate.photoPath),
+      ...profile,
+      photoUrl: this.getPhotoUrl(photoPath),
       cvUrl: this.getCvUrl(
         candidate.id,
         candidate.cvExpiresAt,

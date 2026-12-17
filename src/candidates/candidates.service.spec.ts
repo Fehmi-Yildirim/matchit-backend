@@ -94,8 +94,10 @@ describe('CandidatesService', () => {
 
       const result = await service.getMe('user-1');
 
+      const { photoPath, ...expectedProfile } = candidate;
+
       expect(result).toEqual({
-        ...candidate,
+        ...expectedProfile,
         photoUrl: null,
         cvUrl: null,
       });
