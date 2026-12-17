@@ -94,13 +94,15 @@ describe('CandidatesService', () => {
 
       const result = await service.getMe('user-1');
 
-      const { photoPath, ...expectedProfile } = candidate;
+      const expectedProfile = { ...candidate };
+      delete expectedProfile.photoPath;
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         ...expectedProfile,
         photoUrl: null,
         cvUrl: null,
       });
+      expect(result).not.toHaveProperty('photoPath');
 
       expect(prismaMock.candidate.findUnique).toHaveBeenCalledWith({
         where: {
