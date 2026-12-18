@@ -124,6 +124,7 @@ export class CvBuilderService {
       sections: options.sections ?? DEFAULT_SECTIONS,
       personalInfo: profile.personalInfo,
       headline: content?.headline ?? profile.headline,
+      summaryTitle: content?.summaryTitle ?? 'Professional summary',
       summary: content?.summary ?? profile.summary,
       workExperiences: content?.experience ?? profile.workExperiences,
       educations: content?.education ?? profile.educations,

@@ -6,6 +6,7 @@ import {
   IsIn,
   IsOptional,
   IsString,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -125,6 +126,11 @@ export class CvContentOverridesDto {
   @IsOptional()
   @IsString()
   headline?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  summaryTitle?: string;
 
   @IsOptional()
   @IsString()

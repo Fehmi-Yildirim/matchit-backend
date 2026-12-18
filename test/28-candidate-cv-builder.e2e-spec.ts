@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 
 import { INestApplication } from '@nestjs/common';
@@ -368,8 +367,9 @@ describe('28 - Candidate CV Builder (e2e)', () => {
       expect(response.headers['content-disposition']).toContain('attachment');
 
       expect(Buffer.isBuffer(response.body)).toBe(true);
-      expect(response.body.subarray(0, 5).toString()).toBe('%PDF-');
-      expect(response.body.length).toBeGreaterThan(100);
+      const pdfBody = response.body as Buffer;
+      expect(pdfBody.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(pdfBody.length).toBeGreaterThan(100);
     });
 
     it('should generate a PDF using content overrides', async () => {
@@ -391,7 +391,8 @@ describe('28 - Candidate CV Builder (e2e)', () => {
       expect(response.headers['content-type']).toContain('application/pdf');
 
       expect(Buffer.isBuffer(response.body)).toBe(true);
-      expect(response.body.subarray(0, 5).toString()).toBe('%PDF-');
+      const pdfBody = response.body as Buffer;
+      expect(pdfBody.subarray(0, 5).toString()).toBe('%PDF-');
     });
 
     it('should reject recruiter PDF generation requests', async () => {

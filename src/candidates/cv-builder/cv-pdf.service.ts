@@ -25,6 +25,7 @@ export class CvPdfService {
     const headline =
       content?.headline !== undefined ? content.headline : profile.headline;
 
+    const summaryTitle = content?.summaryTitle ?? 'Professional summary';
     const summary =
       content?.summary !== undefined ? content.summary : profile.summary;
 
@@ -152,11 +153,10 @@ export class CvPdfService {
           case 'summary': {
             if (!summary) return;
 
-            addHeading('Professional summary');
+            addHeading(summaryTitle);
             addText(summary);
             break;
           }
-
           case 'experience': {
             if (!experiences.length) return;
 
