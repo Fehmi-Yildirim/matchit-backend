@@ -6,19 +6,33 @@ import { getCvTemplate } from './cv-template.registry';
 
 type CvProfile = Awaited<ReturnType<CvBuilderService['getProfile']>>;
 
+const DEFAULT_SECTIONS: CvSectionId[] = [
+  'summary',
+  'experience',
+  'education',
+  'skills',
+  'certifications',
+  'languages',
+];
+
 @Injectable()
 export class CvPdfService {
   async generate(profile: CvProfile, options: GenerateCvDto): Promise<Buffer> {
     const template = getCvTemplate(options.template ?? 'modern');
+    const sections = options.sections ?? DEFAULT_SECTIONS;
+    const content = options.content;
 
-    const sections: CvSectionId[] = options.sections ?? [
-      'summary',
-      'experience',
-      'education',
-      'skills',
-      'certifications',
-      'languages',
-    ];
+    const headline =
+      content?.headline !== undefined ? content.headline : profile.headline;
+
+    const summary =
+      content?.summary !== undefined ? content.summary : profile.summary;
+
+    const experiences = content?.experience ?? profile.workExperiences;
+    const educations = content?.education ?? profile.educations;
+    const skills = content?.skills;
+    const certifications = content?.certifications ?? profile.certifications;
+    const languages = content?.languages ?? profile.languages;
 
     const doc = new PDFDocument({
       size: 'A4',
@@ -40,17 +54,21 @@ export class CvPdfService {
 
       doc
         .font('Helvetica-Bold')
-        .fontSize(24)
+        .fontSize(template.headerFontSize)
         .fillColor(template.accentColor)
-        .text(heading);
+        .text(heading, {
+          align: template.headerAlignment,
+        });
 
-      if (profile.headline) {
-        doc.moveDown(0.3);
+      if (headline) {
         doc
+          .moveDown(0.3)
           .font('Helvetica')
           .fontSize(12)
           .fillColor('#444444')
-          .text(profile.headline);
+          .text(headline, {
+            align: template.headerAlignment,
+          });
       }
 
       const contact = [
@@ -61,18 +79,39 @@ export class CvPdfService {
         .join(' | ');
 
       if (contact) {
-        doc.moveDown(0.5);
-        doc.fontSize(9).fillColor('#666666').text(contact);
+        doc.moveDown(0.5).fontSize(9).fillColor('#666666').text(contact, {
+          align: template.headerAlignment,
+        });
       }
 
       const addHeading = (title: string) => {
+        const headingText =
+          template.sectionHeadingStyle === 'uppercase'
+            ? title.toUpperCase()
+            : title;
+
         doc.moveDown(1);
+
         doc
           .font('Helvetica-Bold')
           .fontSize(14)
           .fillColor(template.accentColor)
-          .text(title);
-        doc.moveDown(0.4);
+          .text(headingText);
+
+        if (template.showSectionDivider) {
+          const y = doc.y + 4;
+
+          doc
+            .moveTo(doc.page.margins.left, y)
+            .lineTo(doc.page.width - doc.page.margins.right, y)
+            .strokeColor(template.accentColor)
+            .lineWidth(0.7)
+            .stroke();
+
+          doc.moveDown(0.5);
+        } else {
+          doc.moveDown(0.4);
+        }
       };
 
       const addText = (value?: string | null) => {
@@ -87,97 +126,134 @@ export class CvPdfService {
 
       const formatDate = (value?: Date | string | null) => {
         if (!value) return '';
+
         return new Date(value).toLocaleDateString('en-GB', {
           month: 'short',
           year: 'numeric',
         });
       };
 
-      if (sections.includes('summary') && profile.summary) {
-        addHeading('Professional summary');
-        addText(profile.summary);
-      }
+      const renderSection = (section: CvSectionId) => {
+        switch (section) {
+          case 'summary': {
+            if (!summary) return;
 
-      if (sections.includes('experience') && profile.workExperiences.length) {
-        addHeading('Work experience');
+            addHeading('Professional summary');
+            addText(summary);
+            break;
+          }
 
-        for (const item of profile.workExperiences) {
-          doc
-            .font('Helvetica-Bold')
-            .fontSize(11)
-            .fillColor('#222222')
-            .text(`${item.jobTitle} - ${item.companyName}`);
+          case 'experience': {
+            if (!experiences.length) return;
 
-          const period = [
-            formatDate(item.startDate),
-            item.isCurrent ? 'Present' : formatDate(item.endDate),
-          ]
-            .filter(Boolean)
-            .join(' - ');
+            addHeading('Work experience');
 
-          addText(period);
-          addText(item.description);
-          doc.moveDown(0.5);
+            for (const item of experiences) {
+              const experienceHeading = [item.jobTitle, item.companyName]
+                .filter(Boolean)
+                .join(' - ');
+
+              if (experienceHeading) {
+                doc
+                  .font('Helvetica-Bold')
+                  .fontSize(11)
+                  .fillColor('#222222')
+                  .text(experienceHeading);
+              }
+
+              const period = [
+                formatDate(item.startDate),
+                item.isCurrent ? 'Present' : formatDate(item.endDate),
+              ]
+                .filter(Boolean)
+                .join(' - ');
+
+              addText(period);
+              addText(item.description);
+              doc.moveDown(0.5);
+            }
+            break;
+          }
+
+          case 'education': {
+            if (!educations.length) return;
+
+            addHeading('Education');
+
+            for (const item of educations) {
+              doc
+                .font('Helvetica-Bold')
+                .fontSize(11)
+                .fillColor('#222222')
+                .text(item.institutionName ?? '');
+
+              addText(
+                [item.degree, item.fieldOfStudy].filter(Boolean).join(' - '),
+              );
+
+              addText(
+                [formatDate(item.startDate), formatDate(item.endDate)]
+                  .filter(Boolean)
+                  .join(' - '),
+              );
+
+              addText(item.description);
+              doc.moveDown(0.5);
+            }
+            break;
+          }
+
+          case 'skills': {
+            const skillNames = skills
+              ? skills.map((item) => item.name)
+              : profile.skills.map((item) => item.skill.name);
+
+            const visibleSkills = skillNames.filter(Boolean);
+
+            if (!visibleSkills.length) return;
+
+            addHeading('Skills');
+            addText(visibleSkills.join(' • '));
+            break;
+          }
+
+          case 'certifications': {
+            if (!certifications.length) return;
+
+            addHeading('Certifications');
+
+            for (const item of certifications) {
+              doc
+                .font('Helvetica-Bold')
+                .fontSize(11)
+                .fillColor('#222222')
+                .text(item.name ?? '');
+
+              addText(item.issuingOrganization);
+              addText(formatDate(item.issueDate));
+              doc.moveDown(0.4);
+            }
+            break;
+          }
+
+          case 'languages': {
+            if (!languages.length) return;
+
+            const languageLabels = languages.map((item) => {
+              if (!item.proficiency) return item.language;
+              return `${item.language} (${item.proficiency})`;
+            });
+
+            addHeading('Languages');
+            addText(languageLabels.filter(Boolean).join(' • '));
+            break;
+          }
         }
-      }
+      };
 
-      if (sections.includes('education') && profile.educations.length) {
-        addHeading('Education');
-
-        for (const item of profile.educations) {
-          doc
-            .font('Helvetica-Bold')
-            .fontSize(11)
-            .fillColor('#222222')
-            .text(item.institutionName);
-
-          addText([item.degree, item.fieldOfStudy].filter(Boolean).join(' - '));
-          addText(
-            [formatDate(item.startDate), formatDate(item.endDate)]
-              .filter(Boolean)
-              .join(' - '),
-          );
-          addText(item.description);
-          doc.moveDown(0.5);
-        }
-      }
-
-      if (sections.includes('skills') && profile.skills.length) {
-        addHeading('Skills');
-        addText(
-          profile.skills
-            .map((item) => item.skill.name)
-            .filter(Boolean)
-            .join(' • '),
-        );
-      }
-
-      if (
-        sections.includes('certifications') &&
-        profile.certifications.length
-      ) {
-        addHeading('Certifications');
-
-        for (const item of profile.certifications) {
-          doc
-            .font('Helvetica-Bold')
-            .fontSize(11)
-            .fillColor('#222222')
-            .text(item.name);
-
-          addText(item.issuingOrganization);
-          addText(formatDate(item.issueDate));
-          doc.moveDown(0.4);
-        }
-      }
-
-      if (sections.includes('languages') && profile.languages.length) {
-        addHeading('Languages');
-        addText(
-          profile.languages
-            .map((item) => `${item.language} (${item.proficiency})`)
-            .join(' • '),
-        );
+      // The order of options.sections determines the order of sections in the PDF.
+      for (const section of sections) {
+        renderSection(section);
       }
 
       doc.end();

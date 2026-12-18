@@ -1,7 +1,16 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { GenerateCvDto } from './dto/generate-cv.dto';
-import { getCvTemplate } from './cv-template.registry';
+import { GenerateCvDto, CvSectionId } from './dto/generate-cv.dto';
+import { CV_TEMPLATES, getCvTemplate } from './cv-template.registry';
+
+const DEFAULT_SECTIONS: CvSectionId[] = [
+  'summary',
+  'experience',
+  'education',
+  'skills',
+  'certifications',
+  'languages',
+];
 
 @Injectable()
 export class CvBuilderService {
@@ -98,15 +107,33 @@ export class CvBuilderService {
   }
 
   async getBuilderData(userId: string) {
-    const [profile, templates] = await Promise.all([
-      this.getProfile(userId),
-      Promise.resolve(
-        ['modern', 'professional', 'minimal'].map((id) =>
-          getCvTemplate(id as 'modern' | 'professional' | 'minimal'),
-        ),
-      ),
-    ]);
+    const profile = await this.getProfile(userId);
 
-    return { profile, templates };
+    return {
+      profile,
+      templates: CV_TEMPLATES,
+    };
+  }
+
+  async getPreviewData(userId: string, options: GenerateCvDto) {
+    const profile = await this.getProfile(userId);
+    const content = options.content;
+
+    return {
+      template: getCvTemplate(options.template ?? 'modern'),
+      sections: options.sections ?? DEFAULT_SECTIONS,
+      personalInfo: profile.personalInfo,
+      headline: content?.headline ?? profile.headline,
+      summary: content?.summary ?? profile.summary,
+      workExperiences: content?.experience ?? profile.workExperiences,
+      educations: content?.education ?? profile.educations,
+      skills:
+        content?.skills ??
+        profile.skills.map((item) => ({
+          name: item.skill.name,
+        })),
+      certifications: content?.certifications ?? profile.certifications,
+      languages: content?.languages ?? profile.languages,
+    };
   }
 }

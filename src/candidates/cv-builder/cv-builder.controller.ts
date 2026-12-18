@@ -40,6 +40,14 @@ export class CvBuilderController {
     return this.cvBuilderService.getBuilderData(req.user.id);
   }
 
+  @Post('preview')
+  async preview(
+    @Req() req: AuthenticatedRequest,
+    @Body() options: GenerateCvDto,
+  ) {
+    return this.cvBuilderService.getPreviewData(req.user.id, options);
+  }
+
   @Post('generate')
   @ApiProduces('application/pdf')
   async generatePdf(
