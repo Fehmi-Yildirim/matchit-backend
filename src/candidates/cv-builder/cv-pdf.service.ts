@@ -133,6 +133,20 @@ export class CvPdfService {
         });
       };
 
+      const formatEmploymentType = (value?: string | null) => {
+        if (!value) return '';
+
+        const labels: Record<string, string> = {
+          FULL_TIME: 'Full-time',
+          PART_TIME: 'Part-time',
+          CONTRACT: 'Contract',
+          FREELANCE: 'Freelance',
+          INTERNSHIP: 'Internship',
+        };
+
+        return labels[value] ?? value.replaceAll('_', ' ');
+      };
+
       const renderSection = (section: CvSectionId) => {
         switch (section) {
           case 'summary': {
@@ -160,6 +174,8 @@ export class CvPdfService {
                   .fillColor('#222222')
                   .text(experienceHeading);
               }
+
+              addText(formatEmploymentType(item.employmentType));
 
               const period = [
                 formatDate(item.startDate),
@@ -230,7 +246,29 @@ export class CvPdfService {
                 .text(item.name ?? '');
 
               addText(item.issuingOrganization);
-              addText(formatDate(item.issueDate));
+
+              addText(
+                item.issueDate ? `Issued: ${formatDate(item.issueDate)}` : null,
+              );
+
+              addText(
+                item.expirationDate
+                  ? `Expires: ${formatDate(item.expirationDate)}`
+                  : null,
+              );
+
+              addText(
+                item.credentialId
+                  ? `Credential ID: ${item.credentialId}`
+                  : null,
+              );
+
+              addText(
+                item.credentialUrl
+                  ? `Credential URL: ${item.credentialUrl}`
+                  : null,
+              );
+
               doc.moveDown(0.4);
             }
             break;

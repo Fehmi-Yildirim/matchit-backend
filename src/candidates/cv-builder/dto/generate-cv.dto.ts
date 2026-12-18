@@ -97,6 +97,18 @@ export class CvCertificationOverrideDto {
   @IsOptional()
   @IsString()
   issueDate?: string;
+
+  @IsOptional()
+  @IsString()
+  expirationDate?: string;
+
+  @IsOptional()
+  @IsString()
+  credentialId?: string;
+
+  @IsOptional()
+  @IsString()
+  credentialUrl?: string;
 }
 
 export class CvLanguageOverrideDto {
