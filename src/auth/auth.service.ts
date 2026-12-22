@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Injectable,
   Logger,
   UnauthorizedException,
@@ -40,7 +41,7 @@ export class AuthService {
     });
 
     if (existingUser) {
-      throw new UnauthorizedException('Unable to create account');
+      throw new ConflictException('Unable to create account');
     }
 
     const passwordHash = await argon2.hash(dto.password);
