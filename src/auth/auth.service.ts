@@ -1,3 +1,7 @@
+import type {
+  ForgotPasswordResponse,
+  ResetPasswordResponse,
+} from '@matchit/shared-core';
 import {
   ConflictException,
   Injectable,
@@ -128,7 +132,9 @@ export class AuthService {
     };
   }
 
-  async forgotPassword(dto: ForgotPasswordDto) {
+  async forgotPassword(
+    dto: ForgotPasswordDto,
+  ): Promise<ForgotPasswordResponse> {
     const email = dto.email.trim().toLowerCase();
 
     const user = await this.prisma.user.findUnique({
@@ -211,7 +217,7 @@ export class AuthService {
     return { message: PASSWORD_RESET_RESPONSE };
   }
 
-  async resetPassword(dto: ResetPasswordDto) {
+  async resetPassword(dto: ResetPasswordDto): Promise<ResetPasswordResponse> {
     const tokenHash = this.hashResetToken(dto.token);
     const now = new Date();
 
