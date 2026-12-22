@@ -15,6 +15,19 @@ describe('UsersController', () => {
     remove: jest.Mock;
   };
 
+  const timestamps = {
+    createdAt: new Date('2026-01-01T10:00:00.000Z'),
+    updatedAt: new Date('2026-01-02T10:00:00.000Z'),
+  };
+
+  const expectedUserResponse = <T extends object>(user: T) => ({
+    ...user,
+    role: undefined,
+    status: undefined,
+    createdAt: timestamps.createdAt.toISOString(),
+    updatedAt: timestamps.updatedAt.toISOString(),
+  });
+
   type ControllerRequest = Parameters<UsersController['getMe']>[0];
 
   beforeEach(async () => {
@@ -60,11 +73,13 @@ describe('UsersController', () => {
         email: 'user@example.com',
         firstName: 'Test',
         lastName: 'User',
+        isDemo: false,
+        ...timestamps,
       };
 
       usersService.getMe.mockResolvedValue(result);
 
-      await expect(controller.getMe(req)).resolves.toEqual(result);
+      await expect(controller.getMe(req)).resolves.toEqual(expectedUserResponse(result));
 
       expect(usersService.getMe).toHaveBeenCalledWith('user-1');
     });
@@ -86,11 +101,12 @@ describe('UsersController', () => {
         email: 'user@example.com',
         firstName: 'Test',
         lastName: 'User',
+        ...timestamps,
       };
 
       usersService.create.mockResolvedValue(result);
 
-      await expect(controller.create(dto)).resolves.toEqual(result);
+      await expect(controller.create(dto)).resolves.toEqual(expectedUserResponse(result));
 
       expect(usersService.create).toHaveBeenCalledWith(dto);
     });
@@ -104,12 +120,13 @@ describe('UsersController', () => {
           email: 'user@example.com',
           firstName: 'Test',
           lastName: 'User',
+          ...timestamps,
         },
       ];
 
       usersService.findAll.mockResolvedValue(result);
 
-      await expect(controller.findAll()).resolves.toEqual(result);
+      await expect(controller.findAll()).resolves.toEqual(result.map(expectedUserResponse));
 
       expect(usersService.findAll).toHaveBeenCalledWith();
     });
@@ -131,11 +148,12 @@ describe('UsersController', () => {
         email: 'user@example.com',
         firstName: 'Test',
         lastName: 'User',
+        ...timestamps,
       };
 
       usersService.findOne.mockResolvedValue(result);
 
-      await expect(controller.findOne('user-1', req)).resolves.toEqual(result);
+      await expect(controller.findOne('user-1', req)).resolves.toEqual(expectedUserResponse(result));
 
       expect(usersService.findOne).toHaveBeenCalledWith(
         'user-1',
@@ -166,13 +184,14 @@ describe('UsersController', () => {
         email: 'user@example.com',
         firstName: 'Updated',
         lastName: 'User',
+        ...timestamps,
       };
 
       usersService.update.mockResolvedValue(result);
 
-      await expect(
-        controller.update('user-1', dto, req),
-      ).resolves.toEqual(result);
+      await expect(controller.update('user-1', dto, req)).resolves.toEqual(
+        expectedUserResponse(result),
+      );
 
       expect(usersService.update).toHaveBeenCalledWith(
         'user-1',
