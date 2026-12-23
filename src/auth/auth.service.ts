@@ -1,7 +1,7 @@
 import type {
   ForgotPasswordResponse,
   ResetPasswordResponse,
-} from '@matchit/shared-core';
+} from './auth.types';
 import {
   ConflictException,
   Injectable,

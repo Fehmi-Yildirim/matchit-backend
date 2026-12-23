@@ -9,7 +9,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import type { User, UserBase, UserProfile } from '@matchit/shared-core';
+import type { User, UserBase, UserProfile } from './users.types';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { Request } from 'express';
 import { UserRole } from '../../generated/prisma/enums';

@@ -1,7 +1,6 @@
-import type { ForgotPasswordRequest } from '@matchit/shared-core';
 import { IsEmail } from 'class-validator';
 
-export class ForgotPasswordDto implements ForgotPasswordRequest {
+export class ForgotPasswordDto {
   @IsEmail()
   email: string;
 }

@@ -1,7 +1,6 @@
-import type { ResetPasswordRequest } from '@matchit/shared-core';
 import { IsString, MinLength } from 'class-validator';
 
-export class ResetPasswordDto implements ResetPasswordRequest {
+export class ResetPasswordDto {
   @IsString()
   token: string;
 
