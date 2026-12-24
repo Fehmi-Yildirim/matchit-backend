@@ -197,6 +197,17 @@ export function validateEnvironment(
     10,
   );
 
+  const contactSubmissionTtlMs = readPositiveInteger(
+    config,
+    'CONTACT_SUBMISSION_TTL_MS',
+    15 * 60_000,
+  );
+  const contactSubmissionLimit = readPositiveInteger(
+    config,
+    'CONTACT_SUBMISSION_LIMIT',
+    5,
+  );
+
   return {
     ...config,
     NODE_ENV: nodeEnv,
@@ -210,5 +221,7 @@ export function validateEnvironment(
     AUTH_RESET_PASSWORD_TTL_MS: authResetPasswordTtlMs,
     AUTH_RESET_PASSWORD_LIMIT: authResetPasswordLimit,
     PASSWORD_RESET_TOKEN_TTL_MINUTES: passwordResetTokenTtlMinutes,
+    CONTACT_SUBMISSION_TTL_MS: contactSubmissionTtlMs,
+    CONTACT_SUBMISSION_LIMIT: contactSubmissionLimit,
   };
 }

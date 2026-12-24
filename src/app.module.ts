@@ -19,6 +19,7 @@ import { SkillsModule } from './skills/skills.module';
 import { UsersModule } from './users/users.module';
 import { ContentModule } from './content/content.module';
 import { MatchingModule } from './matching/matching.module';
+import { ContactModule } from './contact/contact.module';
 
 @Module({
   imports: [
@@ -51,6 +52,11 @@ import { MatchingModule } from './matching/matching.module';
           ttl: configService.getOrThrow<number>('AUTH_RESET_PASSWORD_TTL_MS'),
           limit: configService.getOrThrow<number>('AUTH_RESET_PASSWORD_LIMIT'),
         },
+        {
+          name: 'contactSubmission',
+          ttl: configService.getOrThrow<number>('CONTACT_SUBMISSION_TTL_MS'),
+          limit: configService.getOrThrow<number>('CONTACT_SUBMISSION_LIMIT'),
+        },
       ],
     }),
     ScheduleModule.forRoot(),
@@ -68,6 +74,7 @@ import { MatchingModule } from './matching/matching.module';
     SettingsModule,
     ContentModule,
     MatchingModule,
+    ContactModule,
   ],
   controllers: [AppController],
   providers: [AppService],
