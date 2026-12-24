@@ -2,8 +2,19 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { AppModule } from '../../src/app.module';
+import {
+  EMAIL_PROVIDER,
+  EmailProvider,
+} from '../../src/email/email-provider.interface';
 
-export async function createTestApp(options: { disableRateLimit?: boolean } = {}): Promise<INestApplication> {
+interface CreateTestAppOptions {
+  disableRateLimit?: boolean;
+  emailProvider?: EmailProvider;
+}
+
+export async function createTestApp(
+  options: CreateTestAppOptions = {},
+): Promise<INestApplication> {
   const testingModule = Test.createTestingModule({
     imports: [AppModule],
   });
@@ -14,8 +25,13 @@ export async function createTestApp(options: { disableRateLimit?: boolean } = {}
     });
   }
 
-  const moduleFixture = await testingModule.compile();
+  if (options.emailProvider) {
+    testingModule
+      .overrideProvider(EMAIL_PROVIDER)
+      .useValue(options.emailProvider);
+  }
 
+  const moduleFixture = await testingModule.compile();
   const app = moduleFixture.createNestApplication();
 
   app.setGlobalPrefix('api/v1');

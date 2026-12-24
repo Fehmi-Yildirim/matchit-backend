@@ -41,7 +41,16 @@ import { MatchingModule } from './matching/matching.module';
           ttl: configService.getOrThrow<number>('AUTH_REGISTER_TTL_MS'),
           limit: configService.getOrThrow<number>('AUTH_REGISTER_LIMIT'),
         },
-
+        {
+          name: 'authForgotPassword',
+          ttl: configService.getOrThrow<number>('AUTH_FORGOT_PASSWORD_TTL_MS'),
+          limit: configService.getOrThrow<number>('AUTH_FORGOT_PASSWORD_LIMIT'),
+        },
+        {
+          name: 'authResetPassword',
+          ttl: configService.getOrThrow<number>('AUTH_RESET_PASSWORD_TTL_MS'),
+          limit: configService.getOrThrow<number>('AUTH_RESET_PASSWORD_LIMIT'),
+        },
       ],
     }),
     ScheduleModule.forRoot(),
@@ -61,8 +70,6 @@ import { MatchingModule } from './matching/matching.module';
     MatchingModule,
   ],
   controllers: [AppController],
-  providers: [
-    AppService,
-  ],
+  providers: [AppService],
 })
-export class AppModule { }
+export class AppModule {}

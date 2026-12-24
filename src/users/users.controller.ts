@@ -9,6 +9,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import type { User, UserBase, UserProfile } from './users.types';
 import { ApiBearerAuth } from '@nestjs/swagger';
 import { Request } from 'express';
 import { UserRole } from '../../generated/prisma/enums';
@@ -30,71 +31,155 @@ type AuthenticatedRequest = Request & {
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  private toUserResponse(user: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    role: User['role'];
+    status: User['status'];
+    createdAt: Date;
+    updatedAt: Date;
+  }): User {
+    return {
+      id: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      role: user.role,
+      status: user.status,
+      createdAt: user.createdAt.toISOString(),
+      updatedAt: user.updatedAt.toISOString(),
+    };
+  }
+
+  private toUserProfile(user: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    role: User['role'];
+    status: User['status'];
+    isDemo: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+  }): UserProfile {
+    return {
+      ...this.toUserResponse(user),
+      isDemo: user.isDemo,
+    };
+  }
+
   @UseGuards(JwtAuthGuard, DemoReadOnlyGuard)
   @Get('me')
-  getMe(@Req() req: AuthenticatedRequest) {
-    return this.usersService.getMe(req.user.id);
+  async getMe(@Req() req: AuthenticatedRequest): Promise<UserProfile> {
+    const user = await this.usersService.getMe(req.user.id);
+    return this.toUserProfile(user);
   }
 
   @UseGuards(JwtAuthGuard, DemoReadOnlyGuard)
   @Patch('me')
-  updateMe(@Body() dto: UpdateUserDto, @Req() req: AuthenticatedRequest) {
-    return this.usersService.update(
+  async updateMe(
+    @Body() dto: UpdateUserDto,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<User> {
+    const user = await this.usersService.update(
       req.user.id,
       dto,
       req.user.id,
       req.user.role,
     );
+
+    return this.toUserResponse(user);
   }
 
   @Roles(UserRole.ADMIN)
   @UseGuards(JwtAuthGuard, RolesGuard, DemoReadOnlyGuard)
   @Post()
-  create(@Body() dto: CreateUserDto) {
-    return this.usersService.create(dto);
+  async create(@Body() dto: CreateUserDto): Promise<User> {
+    const user = await this.usersService.create(dto);
+    return this.toUserResponse(user);
   }
 
   @Roles(UserRole.ADMIN)
   @UseGuards(JwtAuthGuard, RolesGuard, DemoReadOnlyGuard)
   @Get()
-  findAll() {
-    return this.usersService.findAll();
+  async findAll(): Promise<User[]> {
+    const users = await this.usersService.findAll();
+    return users.map((user) => this.toUserResponse(user));
   }
 
   @Roles(UserRole.ADMIN)
   @UseGuards(JwtAuthGuard, RolesGuard, DemoReadOnlyGuard)
   @Patch(':id/deactivate')
-  deactivate(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
-    return this.usersService.deactivate(id, req.user.id, req.user.role);
+  async deactivate(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<User> {
+    const user = await this.usersService.deactivate(
+      id,
+      req.user.id,
+      req.user.role,
+    );
+
+    return this.toUserResponse(user);
   }
 
   @Roles(UserRole.ADMIN)
   @UseGuards(JwtAuthGuard, RolesGuard, DemoReadOnlyGuard)
   @Patch(':id/reactivate')
-  reactivate(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
-    return this.usersService.reactivate(id, req.user.id, req.user.role);
+  async reactivate(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<User> {
+    const user = await this.usersService.reactivate(
+      id,
+      req.user.id,
+      req.user.role,
+    );
+
+    return this.toUserResponse(user);
   }
 
   @UseGuards(JwtAuthGuard, DemoReadOnlyGuard)
   @Get(':id')
-  findOne(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
-    return this.usersService.findOne(id, req.user.id, req.user.role);
+  async findOne(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<User> {
+    const user = await this.usersService.findOne(
+      id,
+      req.user.id,
+      req.user.role,
+    );
+
+    return this.toUserResponse(user);
   }
 
   @UseGuards(JwtAuthGuard, DemoReadOnlyGuard)
   @Patch(':id')
-  update(
+  async update(
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
     @Req() req: AuthenticatedRequest,
-  ) {
-    return this.usersService.update(id, dto, req.user.id, req.user.role);
+  ): Promise<User> {
+    const user = await this.usersService.update(
+      id,
+      dto,
+      req.user.id,
+      req.user.role,
+    );
+
+    return this.toUserResponse(user);
   }
 
   @Roles(UserRole.ADMIN)
   @UseGuards(JwtAuthGuard, RolesGuard, DemoReadOnlyGuard)
   @Delete(':id')
-  remove(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+  async remove(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<UserBase> {
     return this.usersService.remove(id, req.user.id, req.user.role);
   }
 }

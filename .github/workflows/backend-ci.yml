@@ -102,4 +102,5 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/matchit
           JWT_SECRET: ci-test-secret-not-for-production
+          PASSWORD_RESET_URL: http://localhost:3000/reset-password
           NODE_ENV: test
