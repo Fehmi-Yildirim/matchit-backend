@@ -18,10 +18,13 @@ export class ContactService {
   ) {}
 
   async submit(dto: CreateContactDto): Promise<{ message: string }> {
+    const applicationName = this.configService.get<string>(
+      'CONTACT_APPLICATION_NAME',
+    );
     const recipient = this.configService.get<string>('CONTACT_EMAIL_TO');
 
-    if (!recipient) {
-      this.logger.error('CONTACT_EMAIL_TO is not configured.');
+    if (!applicationName || !recipient) {
+      this.logger.error('Contact module configuration is incomplete.');
       throw new ServiceUnavailableException(
         'Contact requests are temporarily unavailable.',
       );
@@ -39,7 +42,7 @@ export class ContactService {
 
     const html = `
       <h2>New contact request</h2>
-      <p><strong>Application:</strong> ${this.escapeHtml(dto.applicationName)}</p>
+      <p><strong>Application:</strong> ${this.escapeHtml(applicationName)}</p>
       <p><strong>Request type:</strong> ${this.escapeHtml(dto.requestType)}</p>
       <p><strong>Category:</strong> ${this.escapeHtml(dto.category)}</p>
       <p><strong>Name:</strong> ${this.escapeHtml(dto.name)}</p>
@@ -52,7 +55,7 @@ export class ContactService {
 
     const text = [
       'New contact request',
-      `Application: ${dto.applicationName}`,
+      `Application: ${applicationName}`,
       `Request type: ${dto.requestType}`,
       `Category: ${dto.category}`,
       `Name: ${dto.name}`,
@@ -73,7 +76,7 @@ export class ContactService {
     try {
       await this.emailService.send({
         to: recipient,
-        subject: `[${dto.applicationName}] ${dto.subject}`,
+        subject: `[${applicationName}] ${dto.subject}`,
         html,
         text,
       });

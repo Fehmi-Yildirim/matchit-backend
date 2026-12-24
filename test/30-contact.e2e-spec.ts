@@ -14,6 +14,7 @@ describe('Contact endpoint (e2e)', () => {
 
   beforeAll(async () => {
     process.env.CONTACT_EMAIL_TO = 'contact@example.com';
+    process.env.CONTACT_APPLICATION_NAME = 'MatchIT Classic';
 
     app = await createTestApp({
       emailProvider,
@@ -33,7 +34,6 @@ describe('Contact endpoint (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/v1/contact')
       .send({
-        applicationName: 'MatchIT Classic',
         requestType: 'COMMERCIAL',
         category: 'PRODUCT_DEMO',
         name: 'John Doe',
@@ -62,7 +62,6 @@ describe('Contact endpoint (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/v1/contact')
       .send({
-        applicationName: 'MatchIT Classic',
         requestType: 'NON_COMMERCIAL',
         category: 'TECHNICAL_SUPPORT',
         name: 'Jane Doe',
@@ -79,7 +78,6 @@ describe('Contact endpoint (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/v1/contact')
       .send({
-        applicationName: 'MatchIT Classic',
         requestType: 'NON_COMMERCIAL',
         category: 'PRODUCT_DEMO',
         name: 'John Doe',
@@ -96,7 +94,6 @@ describe('Contact endpoint (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/v1/contact')
       .send({
-        applicationName: 'MatchIT Classic',
         requestType: 'NON_COMMERCIAL',
         category: 'GENERAL',
         name: 'John Doe',
@@ -104,6 +101,23 @@ describe('Contact endpoint (e2e)', () => {
         subject: 'General question',
         message: 'I have a general question.',
         unexpectedField: 'not allowed',
+      })
+      .expect(400);
+
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('should reject a client-supplied application name', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/contact')
+      .send({
+        applicationName: 'Another Application',
+        requestType: 'NON_COMMERCIAL',
+        category: 'GENERAL',
+        name: 'Jane Doe',
+        email: 'jane@example.com',
+        subject: 'General question',
+        message: 'I have a general question about the application.',
       })
       .expect(400);
 

@@ -76,11 +76,6 @@ class IsCategoryForRequestTypeConstraint implements ValidatorConstraintInterface
 }
 
 export class CreateContactDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  applicationName: string;
-
   @IsEnum(ContactRequestType)
   requestType: ContactRequestType;
 

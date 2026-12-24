@@ -11,7 +11,6 @@ import {
 
 describe('CreateContactDto', () => {
   const validCommercialRequest = {
-    applicationName: 'MatchIT Classic',
     requestType: ContactRequestType.COMMERCIAL,
     category: CommercialContactCategory.PRODUCT_DEMO,
     name: 'John Doe',
@@ -24,7 +23,6 @@ describe('CreateContactDto', () => {
   };
 
   const validNonCommercialRequest = {
-    applicationName: 'MatchIT Classic',
     requestType: ContactRequestType.NON_COMMERCIAL,
     category: NonCommercialContactCategory.TECHNICAL_SUPPORT,
     name: 'Jane Doe',
@@ -35,7 +33,11 @@ describe('CreateContactDto', () => {
 
   async function validateDto(payload: Record<string, unknown>) {
     const dto = plainToInstance(CreateContactDto, payload);
-    return validate(dto);
+
+    return validate(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
   }
 
   it('should accept a valid commercial request', async () => {
@@ -112,5 +114,16 @@ describe('CreateContactDto', () => {
     });
 
     expect(errors.some((error) => error.property === 'companySize')).toBe(true);
+  });
+
+  it('should reject a client-supplied application name', async () => {
+    const errors = await validateDto({
+      ...validNonCommercialRequest,
+      applicationName: 'Another Application',
+    });
+
+    expect(errors.some((error) => error.property === 'applicationName')).toBe(
+      true,
+    );
   });
 });

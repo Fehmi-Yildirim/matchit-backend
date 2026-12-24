@@ -16,10 +16,11 @@ import { ContactService } from './contact.service';
 describe('ContactService', () => {
   let service: ContactService;
   let emailService: jest.Mocked<Pick<EmailService, 'send'>>;
-  let configService: jest.Mocked<Pick<ConfigService, 'get'>>;
+  let configService: {
+    get: jest.Mock;
+  };
 
   const commercialRequest: CreateContactDto = {
-    applicationName: 'MatchIT Classic',
     requestType: ContactRequestType.COMMERCIAL,
     category: CommercialContactCategory.PRODUCT_DEMO,
     name: 'John Doe',
@@ -37,7 +38,17 @@ describe('ContactService', () => {
     };
 
     configService = {
-      get: jest.fn().mockReturnValue('contact@example.com'),
+      get: jest.fn((key: string) => {
+        if (key === 'CONTACT_EMAIL_TO') {
+          return 'contact@example.com';
+        }
+
+        if (key === 'CONTACT_APPLICATION_NAME') {
+          return 'MatchIT Classic';
+        }
+
+        return undefined;
+      }),
     };
 
     service = new ContactService(
@@ -70,6 +81,15 @@ describe('ContactService', () => {
     expect(email.text).toContain('Desired next step: DEMO');
   });
 
+  it('should use the configured application name in the email', async () => {
+    await service.submit(commercialRequest);
+
+    const email = emailService.send.mock.calls[0][0];
+
+    expect(email.text).toContain('Application: MatchIT Classic');
+    expect(email.html).toContain('MatchIT Classic');
+  });
+
   it('should escape HTML content in the email', async () => {
     await service.submit({
       ...commercialRequest,
@@ -83,7 +103,21 @@ describe('ContactService', () => {
   });
 
   it('should reject submissions when the recipient is not configured', async () => {
-    configService.get.mockReturnValue(undefined);
+    configService.get.mockImplementation((key: string) =>
+      key === 'CONTACT_APPLICATION_NAME' ? 'MatchIT Classic' : undefined,
+    );
+
+    await expect(service.submit(commercialRequest)).rejects.toThrow(
+      ServiceUnavailableException,
+    );
+
+    expect(emailService.send).not.toHaveBeenCalled();
+  });
+
+  it('should reject submissions when the application name is not configured', async () => {
+    configService.get.mockImplementation((key: string) =>
+      key === 'CONTACT_EMAIL_TO' ? 'contact@example.com' : undefined,
+    );
 
     await expect(service.submit(commercialRequest)).rejects.toThrow(
       ServiceUnavailableException,
