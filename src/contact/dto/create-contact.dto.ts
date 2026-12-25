@@ -3,6 +3,7 @@ import {
   IsEnum,
   IsNotEmpty,
   IsString,
+  IsIn,
   MaxLength,
   MinLength,
   Validate,
@@ -78,6 +79,9 @@ class IsCategoryForRequestTypeConstraint implements ValidatorConstraintInterface
 export class CreateContactDto {
   @IsEnum(ContactRequestType)
   requestType: ContactRequestType;
+
+  @IsIn(['en', 'nl'])
+  language: 'en' | 'nl';
 
   @IsEnum({
     ...CommercialContactCategory,

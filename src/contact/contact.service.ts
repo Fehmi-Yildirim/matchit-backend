@@ -8,36 +8,116 @@ import { ConfigService } from '@nestjs/config';
 import { EmailService } from '../email/email.service';
 import { ContactRequestType, CreateContactDto } from './dto/create-contact.dto';
 
-const REQUEST_TYPE_LABELS: Record<ContactRequestType, string> = {
-  [ContactRequestType.COMMERCIAL]: 'Commercial',
-  [ContactRequestType.NON_COMMERCIAL]: 'Non-commercial',
+type ContactEmailTranslations = {
+  requestTypes: Record<ContactRequestType, string>;
+  categories: Record<string, string>;
+  companySizes: Record<string, string>;
+  nextSteps: Record<string, string>;
+  headings: {
+    title: string;
+    application: string;
+    requestType: string;
+    category: string;
+    name: string;
+    email: string;
+    subject: string;
+    companyDetails: string;
+    company: string;
+    companySize: string;
+    desiredNextStep: string;
+    message: string;
+  };
 };
 
-const CATEGORY_LABELS: Record<string, string> = {
-  PRODUCT_DEMO: 'Product demo',
-  EXTENDED_TRIAL: 'Extended trial',
-  PRICING: 'Pricing',
-  PURCHASE: 'Purchase',
-  PARTNERSHIP: 'Partnership',
-  TECHNICAL_SUPPORT: 'Technical support',
-  ACCOUNT_ISSUE: 'Account issue',
-  FEEDBACK: 'Feedback',
-  GENERAL: 'General inquiry',
-  PRIVACY: 'Privacy',
-};
-
-const COMPANY_SIZE_LABELS: Record<string, string> = {
-  '1-10': '1-10 employees',
-  '11-50': '11-50 employees',
-  '51-200': '51-200 employees',
-  '200+': '200+ employees',
-};
-
-const NEXT_STEP_LABELS: Record<string, string> = {
-  DEMO: 'Product demo',
-  TRIAL: 'Trial',
-  PRICING_PROPOSAL: 'Pricing proposal',
-  CONTACT: 'Personal contact',
+const EMAIL_TRANSLATIONS: Record<'en' | 'nl', ContactEmailTranslations> = {
+  en: {
+    requestTypes: {
+      [ContactRequestType.COMMERCIAL]: 'Commercial',
+      [ContactRequestType.NON_COMMERCIAL]: 'Non-commercial',
+    },
+    categories: {
+      PRODUCT_DEMO: 'Product demo',
+      EXTENDED_TRIAL: 'Extended trial',
+      PRICING: 'Pricing',
+      PURCHASE: 'Purchase',
+      PARTNERSHIP: 'Partnership',
+      TECHNICAL_SUPPORT: 'Technical support',
+      ACCOUNT_ISSUE: 'Account issue',
+      FEEDBACK: 'Feedback',
+      GENERAL: 'General inquiry',
+      PRIVACY: 'Privacy',
+    },
+    companySizes: {
+      '1-10': '1-10 employees',
+      '11-50': '11-50 employees',
+      '51-200': '51-200 employees',
+      '200+': '200+ employees',
+    },
+    nextSteps: {
+      DEMO: 'Product demo',
+      TRIAL: 'Trial',
+      PRICING_PROPOSAL: 'Pricing proposal',
+      CONTACT: 'Personal contact',
+    },
+    headings: {
+      title: 'New contact request',
+      application: 'Application',
+      requestType: 'Request type',
+      category: 'Category',
+      name: 'Name',
+      email: 'Email',
+      subject: 'Subject',
+      companyDetails: 'Company details',
+      company: 'Company',
+      companySize: 'Company size',
+      desiredNextStep: 'Desired next step',
+      message: 'Message',
+    },
+  },
+  nl: {
+    requestTypes: {
+      [ContactRequestType.COMMERCIAL]: 'Commercieel',
+      [ContactRequestType.NON_COMMERCIAL]: 'Niet-commercieel',
+    },
+    categories: {
+      PRODUCT_DEMO: 'Productdemonstratie',
+      EXTENDED_TRIAL: 'Uitgebreide proefperiode',
+      PRICING: 'Prijzen',
+      PURCHASE: 'Aankoop',
+      PARTNERSHIP: 'Partnerschap',
+      TECHNICAL_SUPPORT: 'Technische ondersteuning',
+      ACCOUNT_ISSUE: 'Accountprobleem',
+      FEEDBACK: 'Feedback',
+      GENERAL: 'Algemene vraag',
+      PRIVACY: 'Privacy',
+    },
+    companySizes: {
+      '1-10': '1-10 medewerkers',
+      '11-50': '11-50 medewerkers',
+      '51-200': '51-200 medewerkers',
+      '200+': '200+ medewerkers',
+    },
+    nextSteps: {
+      DEMO: 'Productdemonstratie',
+      TRIAL: 'Proefperiode',
+      PRICING_PROPOSAL: 'Prijsvoorstel',
+      CONTACT: 'Persoonlijk contact',
+    },
+    headings: {
+      title: 'Nieuw contactverzoek',
+      application: 'Applicatie',
+      requestType: 'Type verzoek',
+      category: 'Categorie',
+      name: 'Naam',
+      email: 'E-mailadres',
+      subject: 'Onderwerp',
+      companyDetails: 'Bedrijfsgegevens',
+      company: 'Bedrijf',
+      companySize: 'Bedrijfsgrootte',
+      desiredNextStep: 'Gewenste vervolgstap',
+      message: 'Bericht',
+    },
+  },
 };
 
 @Injectable()
@@ -62,57 +142,60 @@ export class ContactService {
       );
     }
 
-    const requestTypeLabel = REQUEST_TYPE_LABELS[dto.requestType];
-    const categoryLabel = CATEGORY_LABELS[dto.category];
+    const translations = EMAIL_TRANSLATIONS[dto.language];
+    const labels = translations.headings;
+
+    const requestTypeLabel = translations.requestTypes[dto.requestType];
+    const categoryLabel = translations.categories[dto.category];
 
     const companySizeLabel = dto.companySize
-      ? COMPANY_SIZE_LABELS[dto.companySize]
+      ? translations.companySizes[dto.companySize]
       : '';
 
     const desiredNextStepLabel = dto.desiredNextStep
-      ? NEXT_STEP_LABELS[dto.desiredNextStep]
+      ? translations.nextSteps[dto.desiredNextStep]
       : '';
 
     const commercialDetails =
       dto.requestType === ContactRequestType.COMMERCIAL
         ? `
-          <h3>Company details</h3>
-          <p><strong>Company:</strong> ${this.escapeHtml(dto.companyName ?? '')}</p>
-          <p><strong>Company size:</strong> ${this.escapeHtml(companySizeLabel)}</p>
-          <p><strong>Desired next step:</strong> ${this.escapeHtml(desiredNextStepLabel)}</p>
+          <h3>${labels.companyDetails}</h3>
+          <p><strong>${labels.company}:</strong> ${this.escapeHtml(dto.companyName ?? '')}</p>
+          <p><strong>${labels.companySize}:</strong> ${this.escapeHtml(companySizeLabel)}</p>
+          <p><strong>${labels.desiredNextStep}:</strong> ${this.escapeHtml(desiredNextStepLabel)}</p>
         `
         : '';
 
     const html = `
-      <h2>New contact request</h2>
-      <p><strong>Application:</strong> ${this.escapeHtml(applicationName)}</p>
-      <p><strong>Request type:</strong> ${this.escapeHtml(requestTypeLabel)}</p>
-      <p><strong>Category:</strong> ${this.escapeHtml(categoryLabel)}</p>
-      <p><strong>Name:</strong> ${this.escapeHtml(dto.name)}</p>
-      <p><strong>Email:</strong> ${this.escapeHtml(dto.email)}</p>
-      <p><strong>Subject:</strong> ${this.escapeHtml(dto.subject)}</p>
+      <h2>${labels.title}</h2>
+      <p><strong>${labels.application}:</strong> ${this.escapeHtml(applicationName)}</p>
+      <p><strong>${labels.requestType}:</strong> ${this.escapeHtml(requestTypeLabel)}</p>
+      <p><strong>${labels.category}:</strong> ${this.escapeHtml(categoryLabel)}</p>
+      <p><strong>${labels.name}:</strong> ${this.escapeHtml(dto.name)}</p>
+      <p><strong>${labels.email}:</strong> ${this.escapeHtml(dto.email)}</p>
+      <p><strong>${labels.subject}:</strong> ${this.escapeHtml(dto.subject)}</p>
       ${commercialDetails}
-      <h3>Message</h3>
+      <h3>${labels.message}</h3>
       <p>${this.escapeHtml(dto.message).replace(/\n/g, '<br>')}</p>
     `;
 
     const text = [
-      'New contact request',
-      `Application: ${applicationName}`,
-      `Request type: ${requestTypeLabel}`,
-      `Category: ${categoryLabel}`,
-      `Name: ${dto.name}`,
-      `Email: ${dto.email}`,
-      `Subject: ${dto.subject}`,
+      labels.title,
+      `${labels.application}: ${applicationName}`,
+      `${labels.requestType}: ${requestTypeLabel}`,
+      `${labels.category}: ${categoryLabel}`,
+      `${labels.name}: ${dto.name}`,
+      `${labels.email}: ${dto.email}`,
+      `${labels.subject}: ${dto.subject}`,
       ...(dto.requestType === ContactRequestType.COMMERCIAL
         ? [
-            `Company: ${dto.companyName ?? ''}`,
-            `Company size: ${companySizeLabel}`,
-            `Desired next step: ${desiredNextStepLabel}`,
+            `${labels.company}: ${dto.companyName ?? ''}`,
+            `${labels.companySize}: ${companySizeLabel}`,
+            `${labels.desiredNextStep}: ${desiredNextStepLabel}`,
           ]
         : []),
       '',
-      'Message:',
+      `${labels.message}:`,
       dto.message,
     ].join('\n');
 
