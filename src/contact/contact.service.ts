@@ -1,4 +1,4 @@
-import {
+﻿import {
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -7,6 +7,38 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EmailService } from '../email/email.service';
 import { ContactRequestType, CreateContactDto } from './dto/create-contact.dto';
+
+const REQUEST_TYPE_LABELS: Record<ContactRequestType, string> = {
+  [ContactRequestType.COMMERCIAL]: 'Commercial',
+  [ContactRequestType.NON_COMMERCIAL]: 'Non-commercial',
+};
+
+const CATEGORY_LABELS: Record<string, string> = {
+  PRODUCT_DEMO: 'Product demo',
+  EXTENDED_TRIAL: 'Extended trial',
+  PRICING: 'Pricing',
+  PURCHASE: 'Purchase',
+  PARTNERSHIP: 'Partnership',
+  TECHNICAL_SUPPORT: 'Technical support',
+  ACCOUNT_ISSUE: 'Account issue',
+  FEEDBACK: 'Feedback',
+  GENERAL: 'General inquiry',
+  PRIVACY: 'Privacy',
+};
+
+const COMPANY_SIZE_LABELS: Record<string, string> = {
+  '1-10': '1-10 employees',
+  '11-50': '11-50 employees',
+  '51-200': '51-200 employees',
+  '200+': '200+ employees',
+};
+
+const NEXT_STEP_LABELS: Record<string, string> = {
+  DEMO: 'Product demo',
+  TRIAL: 'Trial',
+  PRICING_PROPOSAL: 'Pricing proposal',
+  CONTACT: 'Personal contact',
+};
 
 @Injectable()
 export class ContactService {
@@ -30,21 +62,32 @@ export class ContactService {
       );
     }
 
+    const requestTypeLabel = REQUEST_TYPE_LABELS[dto.requestType];
+    const categoryLabel = CATEGORY_LABELS[dto.category];
+
+    const companySizeLabel = dto.companySize
+      ? COMPANY_SIZE_LABELS[dto.companySize]
+      : '';
+
+    const desiredNextStepLabel = dto.desiredNextStep
+      ? NEXT_STEP_LABELS[dto.desiredNextStep]
+      : '';
+
     const commercialDetails =
       dto.requestType === ContactRequestType.COMMERCIAL
         ? `
           <h3>Company details</h3>
           <p><strong>Company:</strong> ${this.escapeHtml(dto.companyName ?? '')}</p>
-          <p><strong>Company size:</strong> ${this.escapeHtml(dto.companySize ?? '')}</p>
-          <p><strong>Desired next step:</strong> ${this.escapeHtml(dto.desiredNextStep ?? '')}</p>
+          <p><strong>Company size:</strong> ${this.escapeHtml(companySizeLabel)}</p>
+          <p><strong>Desired next step:</strong> ${this.escapeHtml(desiredNextStepLabel)}</p>
         `
         : '';
 
     const html = `
       <h2>New contact request</h2>
       <p><strong>Application:</strong> ${this.escapeHtml(applicationName)}</p>
-      <p><strong>Request type:</strong> ${this.escapeHtml(dto.requestType)}</p>
-      <p><strong>Category:</strong> ${this.escapeHtml(dto.category)}</p>
+      <p><strong>Request type:</strong> ${this.escapeHtml(requestTypeLabel)}</p>
+      <p><strong>Category:</strong> ${this.escapeHtml(categoryLabel)}</p>
       <p><strong>Name:</strong> ${this.escapeHtml(dto.name)}</p>
       <p><strong>Email:</strong> ${this.escapeHtml(dto.email)}</p>
       <p><strong>Subject:</strong> ${this.escapeHtml(dto.subject)}</p>
@@ -56,16 +99,16 @@ export class ContactService {
     const text = [
       'New contact request',
       `Application: ${applicationName}`,
-      `Request type: ${dto.requestType}`,
-      `Category: ${dto.category}`,
+      `Request type: ${requestTypeLabel}`,
+      `Category: ${categoryLabel}`,
       `Name: ${dto.name}`,
       `Email: ${dto.email}`,
       `Subject: ${dto.subject}`,
       ...(dto.requestType === ContactRequestType.COMMERCIAL
         ? [
             `Company: ${dto.companyName ?? ''}`,
-            `Company size: ${dto.companySize ?? ''}`,
-            `Desired next step: ${dto.desiredNextStep ?? ''}`,
+            `Company size: ${companySizeLabel}`,
+            `Desired next step: ${desiredNextStepLabel}`,
           ]
         : []),
       '',
