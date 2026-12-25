@@ -1,4 +1,4 @@
-import {
+﻿import {
   InternalServerErrorException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -10,6 +10,7 @@ import {
   ContactRequestType,
   CreateContactDto,
   DesiredNextStep,
+  NonCommercialContactCategory,
 } from './dto/create-contact.dto';
 import { ContactService } from './contact.service';
 
@@ -30,6 +31,15 @@ describe('ContactService', () => {
     companyName: 'Example Company',
     companySize: CompanySize.ELEVEN_TO_FIFTY,
     desiredNextStep: DesiredNextStep.DEMO,
+  };
+
+  const nonCommercialRequest: CreateContactDto = {
+    requestType: ContactRequestType.NON_COMMERCIAL,
+    category: NonCommercialContactCategory.TECHNICAL_SUPPORT,
+    name: 'Jane Doe',
+    email: 'jane@example.com',
+    subject: 'Technical support',
+    message: 'I need help with my account configuration.',
   };
 
   beforeEach(() => {
@@ -71,14 +81,54 @@ describe('ContactService', () => {
     );
   });
 
-  it('should include commercial details in the email', async () => {
+  it('should use readable labels for commercial request values', async () => {
     await service.submit(commercialRequest);
 
     const email = emailService.send.mock.calls[0][0];
 
+    expect(email.text).toContain('Request type: Commercial');
+    expect(email.text).toContain('Category: Product demo');
+    expect(email.text).not.toContain('PRODUCT_DEMO');
+    expect(email.text).not.toContain('COMMERCIAL');
+
+    expect(email.html).toContain('Commercial');
+    expect(email.html).toContain('Product demo');
+    expect(email.html).not.toContain('PRODUCT_DEMO');
+    expect(email.html).not.toContain('COMMERCIAL');
+  });
+
+  it('should include readable commercial details in the email', async () => {
+    await service.submit({
+      ...commercialRequest,
+      companySize: CompanySize.TWO_HUNDRED_PLUS,
+      desiredNextStep: DesiredNextStep.PRICING_PROPOSAL,
+    });
+
+    const email = emailService.send.mock.calls[0][0];
+
     expect(email.text).toContain('Company: Example Company');
-    expect(email.text).toContain('Company size: 11-50');
-    expect(email.text).toContain('Desired next step: DEMO');
+    expect(email.text).toContain('Company size: 200+ employees');
+    expect(email.text).toContain('Desired next step: Pricing proposal');
+
+    expect(email.html).toContain('200+ employees');
+    expect(email.html).toContain('Pricing proposal');
+    expect(email.html).not.toContain('PRICING_PROPOSAL');
+  });
+
+  it('should use readable labels for non-commercial request values', async () => {
+    await service.submit(nonCommercialRequest);
+
+    const email = emailService.send.mock.calls[0][0];
+
+    expect(email.text).toContain('Request type: Non-commercial');
+    expect(email.text).toContain('Category: Technical support');
+    expect(email.text).not.toContain('NON_COMMERCIAL');
+    expect(email.text).not.toContain('TECHNICAL_SUPPORT');
+
+    expect(email.html).toContain('Non-commercial');
+    expect(email.html).toContain('Technical support');
+    expect(email.html).not.toContain('NON_COMMERCIAL');
+    expect(email.html).not.toContain('TECHNICAL_SUPPORT');
   });
 
   it('should use the configured application name in the email', async () => {
