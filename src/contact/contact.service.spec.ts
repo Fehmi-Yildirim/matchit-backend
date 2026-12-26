@@ -23,6 +23,7 @@ describe('ContactService', () => {
 
   const commercialRequest: CreateContactDto = {
     requestType: ContactRequestType.COMMERCIAL,
+    language: 'en',
     category: CommercialContactCategory.PRODUCT_DEMO,
     name: 'John Doe',
     email: 'john@example.com',
@@ -35,6 +36,7 @@ describe('ContactService', () => {
 
   const nonCommercialRequest: CreateContactDto = {
     requestType: ContactRequestType.NON_COMMERCIAL,
+    language: 'en',
     category: NonCommercialContactCategory.TECHNICAL_SUPPORT,
     name: 'Jane Doe',
     email: 'jane@example.com',

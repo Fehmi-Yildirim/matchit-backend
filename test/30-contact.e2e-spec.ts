@@ -35,6 +35,7 @@ describe('Contact endpoint (e2e)', () => {
       .post('/api/v1/contact')
       .send({
         requestType: 'COMMERCIAL',
+        language: 'en',
         category: 'PRODUCT_DEMO',
         name: 'John Doe',
         email: 'john@example.com',
@@ -63,6 +64,7 @@ describe('Contact endpoint (e2e)', () => {
       .post('/api/v1/contact')
       .send({
         requestType: 'NON_COMMERCIAL',
+        language: 'en',
         category: 'TECHNICAL_SUPPORT',
         name: 'Jane Doe',
         email: 'jane@example.com',
@@ -79,6 +81,7 @@ describe('Contact endpoint (e2e)', () => {
       .post('/api/v1/contact')
       .send({
         requestType: 'NON_COMMERCIAL',
+        language: 'en',
         category: 'PRODUCT_DEMO',
         name: 'John Doe',
         email: 'john@example.com',
@@ -95,6 +98,7 @@ describe('Contact endpoint (e2e)', () => {
       .post('/api/v1/contact')
       .send({
         requestType: 'NON_COMMERCIAL',
+        language: 'en',
         category: 'GENERAL',
         name: 'John Doe',
         email: 'john@example.com',
@@ -113,6 +117,7 @@ describe('Contact endpoint (e2e)', () => {
       .send({
         applicationName: 'Another Application',
         requestType: 'NON_COMMERCIAL',
+        language: 'en',
         category: 'GENERAL',
         name: 'Jane Doe',
         email: 'jane@example.com',
