@@ -28,6 +28,7 @@ export class CvBuilderService {
             headline: true,
             summary: true,
             location: true,
+            photoPath: true,
             workExperiences: {
               orderBy: { startDate: 'desc' },
               select: {
@@ -96,6 +97,7 @@ export class CvBuilderService {
         email: user.email,
         location: user.candidate.location,
       },
+      photoPath: user.candidate.photoPath,
       headline: user.candidate.headline,
       summary: user.candidate.summary,
       workExperiences: user.candidate.workExperiences,
@@ -108,9 +110,13 @@ export class CvBuilderService {
 
   async getBuilderData(userId: string) {
     const profile = await this.getProfile(userId);
+    const { photoPath, ...publicProfile } = profile;
 
     return {
-      profile,
+      profile: {
+        ...publicProfile,
+        photoUrl: photoPath ? '/api/v1/candidates/me/photo' : null,
+      },
       templates: CV_TEMPLATES,
     };
   }
@@ -123,6 +129,11 @@ export class CvBuilderService {
       template: getCvTemplate(options.template ?? 'modern'),
       sections: options.sections ?? DEFAULT_SECTIONS,
       personalInfo: profile.personalInfo,
+      photoUrl:
+        options.includePhoto && profile.photoPath
+          ? '/api/v1/candidates/me/photo'
+          : null,
+      includePhoto: options.includePhoto ?? false,
       headline: content?.headline ?? profile.headline,
       summaryTitle: content?.summaryTitle ?? 'Professional summary',
       summary: content?.summary ?? profile.summary,

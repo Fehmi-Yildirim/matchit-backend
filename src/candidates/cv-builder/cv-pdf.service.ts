@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
+import { readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
 import { CvBuilderService } from './cv-builder.service';
 import { GenerateCvDto, CvSectionId } from './dto/generate-cv.dto';
 import { getCvTemplate } from './cv-template.registry';
@@ -20,6 +22,7 @@ const SIDEBAR_WIDTH = 135;
 const COLUMN_GAP = 22;
 const BODY_COLOR = '#222222';
 const MUTED_COLOR = '#666666';
+const PHOTO_SIZE = 64;
 
 @Injectable()
 export class CvPdfService {
@@ -59,6 +62,10 @@ export class CvPdfService {
     const mainWidth = isTwoColumn
       ? pageWidth - mainX - PAGE_MARGIN
       : pageWidth - PAGE_MARGIN * 2;
+
+    const photoBuffer = options.includePhoto
+      ? await this.loadProfilePhoto(profile.photoPath)
+      : null;
 
     const doc = new PDFDocument({
       size: 'A4',
@@ -179,12 +186,16 @@ export class CvPdfService {
       };
 
       const renderHeader = () => {
+        const headerWidth = photoBuffer
+          ? mainWidth - PHOTO_SIZE - 16
+          : mainWidth;
+
         doc
           .font(boldFont)
           .fontSize(template.headerFontSize)
           .fillColor(template.accentColor)
           .text(fullName, {
-            width: mainWidth,
+            width: headerWidth,
             align: template.headerAlignment,
           });
 
@@ -195,7 +206,7 @@ export class CvPdfService {
             .fontSize(12)
             .fillColor('#444444')
             .text(headline, {
-              width: mainWidth,
+              width: headerWidth,
               align: template.headerAlignment,
             });
         }
@@ -210,7 +221,7 @@ export class CvPdfService {
               .fontSize(9)
               .fillColor(MUTED_COLOR)
               .text(contact, {
-                width: mainWidth,
+                width: headerWidth,
                 align: template.headerAlignment,
               });
           }
@@ -233,6 +244,16 @@ export class CvPdfService {
           .restore();
 
         let sidebarY = 55;
+
+        if (photoBuffer) {
+          doc.image(photoBuffer, sidebarX + 9, sidebarY, {
+            fit: [PHOTO_SIZE, PHOTO_SIZE],
+            align: 'center',
+            valign: 'center',
+          });
+
+          sidebarY += PHOTO_SIZE + 18;
+        }
 
         const addSidebarHeading = (title: string) => {
           doc
@@ -303,6 +324,16 @@ export class CvPdfService {
             );
           }
         }
+      };
+
+      const renderPhoto = () => {
+        if (!photoBuffer || isTwoColumn) return;
+
+        doc.image(photoBuffer, mainX + mainWidth - PHOTO_SIZE, 45, {
+          fit: [PHOTO_SIZE, PHOTO_SIZE],
+          align: 'center',
+          valign: 'center',
+        });
       };
 
       const renderSummary = () => {
@@ -439,6 +470,7 @@ export class CvPdfService {
       };
 
       renderSidebar();
+      renderPhoto();
       renderHeader();
 
       // The order of options.sections determines their order in the PDF.
@@ -455,5 +487,36 @@ export class CvPdfService {
 
       doc.end();
     });
+  }
+
+  private async loadProfilePhoto(
+    photoPath?: string | null,
+  ): Promise<Buffer | null> {
+    if (!photoPath) {
+      return null;
+    }
+
+    const extension = extname(photoPath).toLowerCase();
+
+    // PDFKit supports JPEG and PNG images.
+    if (!['.jpg', '.jpeg', '.png'].includes(extension)) {
+      return null;
+    }
+
+    const storageRoot = resolve(
+      process.env.CV_UPLOAD_DIR ?? resolve(process.cwd(), 'uploads'),
+    );
+
+    const filePath = resolve(storageRoot, photoPath);
+
+    if (!filePath.startsWith(`${storageRoot}${sep}`)) {
+      return null;
+    }
+
+    try {
+      return await readFile(filePath);
+    } catch {
+      return null;
+    }
   }
 }

@@ -187,6 +187,10 @@ export class GenerateCvDto {
   sections?: CvSectionId[];
 
   @IsOptional()
+  @IsBoolean()
+  includePhoto = false;
+
+  @IsOptional()
   @ValidateNested()
   @Type(() => CvContentOverridesDto)
   content?: CvContentOverridesDto;
