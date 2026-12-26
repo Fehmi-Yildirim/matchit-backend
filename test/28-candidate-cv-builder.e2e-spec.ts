@@ -181,13 +181,22 @@ describe('28 - Candidate CV Builder (e2e)', () => {
       expect(response.body.profile.personalInfo.firstName).toBe('CV');
       expect(response.body.profile.personalInfo.lastName).toBe('Candidate');
 
-      expect(response.body.templates).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ id: 'modern' }),
-          expect.objectContaining({ id: 'professional' }),
-          expect.objectContaining({ id: 'minimal' }),
-        ]),
-      );
+      const expectedTemplates = [
+        'modern',
+        'executive',
+        'minimal',
+        'creative',
+        'professional',
+        'elegant',
+      ];
+
+      expect(response.body.templates).toHaveLength(6);
+
+      for (const id of expectedTemplates) {
+        expect(response.body.templates).toEqual(
+          expect.arrayContaining([expect.objectContaining({ id })]),
+        );
+      }
     });
 
     it('should return only the authenticated candidate profile', async () => {
@@ -350,6 +359,37 @@ describe('28 - Candidate CV Builder (e2e)', () => {
   });
 
   describe('PDF generation', () => {
+    it.each([
+      'modern',
+      'executive',
+      'minimal',
+      'creative',
+      'professional',
+      'elegant',
+    ])(
+      'should generate a valid PDF using the %s template',
+      async (template) => {
+        const response = await request(app.getHttpServer())
+          .post(`${baseUrl}/generate`)
+          .set(auth(candidateToken))
+          .send({
+            template,
+            sections: ['summary', 'experience'],
+          })
+          .buffer(true)
+          .parse(binaryParser)
+          .expect(201);
+
+        expect(response.headers['content-type']).toContain('application/pdf');
+
+        const pdfBody = response.body as Buffer;
+
+        expect(Buffer.isBuffer(pdfBody)).toBe(true);
+        expect(pdfBody.subarray(0, 5).toString()).toBe('%PDF-');
+        expect(pdfBody.length).toBeGreaterThan(100);
+      },
+    );
+
     it('should generate a valid PDF document', async () => {
       const response = await request(app.getHttpServer())
         .post(`${baseUrl}/generate`)

@@ -1120,26 +1120,24 @@ async function main() {
           const candidateId = candidateProfileIds[index];
           const profile = professionalProfilesData[index];
 
-          const [
-            workExperienceCount,
-            educationCount,
-            certificationCount,
-            languageCount,
-          ] = await Promise.all([
-            tx.workExperience.count({ where: { candidateId } }),
-            tx.education.count({ where: { candidateId } }),
-            tx.certification.count({ where: { candidateId } }),
-            tx.candidateLanguage.count({ where: { candidateId } }),
-          ]);
+          const [educationCount, certificationCount, languageCount] =
+            await Promise.all([
+              tx.education.count({ where: { candidateId } }),
+              tx.certification.count({ where: { candidateId } }),
+              tx.candidateLanguage.count({ where: { candidateId } }),
+            ]);
 
-          if (workExperienceCount === 0) {
-            await tx.workExperience.createMany({
-              data: profile.workExperiences.map((experience) => ({
-                candidateId,
-                ...experience,
-              })),
-            });
-          }
+          // Refresh demo work experiences with the latest seed data.
+          await tx.workExperience.deleteMany({
+            where: { candidateId },
+          });
+
+          await tx.workExperience.createMany({
+            data: profile.workExperiences.map((experience) => ({
+              candidateId,
+              ...experience,
+            })),
+          });
 
           if (educationCount === 0) {
             await tx.education.createMany({
