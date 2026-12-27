@@ -7,6 +7,7 @@ import { GenerateCvDto, CvSectionId } from './dto/generate-cv.dto';
 import { getCvTemplate } from './cv-template.registry';
 
 type CvProfile = Awaited<ReturnType<CvBuilderService['getProfile']>>;
+type ContactIconType = 'email' | 'location';
 
 const DEFAULT_SECTIONS: CvSectionId[] = [
   'summary',
@@ -25,6 +26,8 @@ const MUTED_COLOR = '#666666';
 const PHOTO_SIZE = 75;
 const PHOTO_BORDER_COLOR = '#e5e7eb';
 const PHOTO_BORDER_WIDTH = 1.5;
+const CONTACT_ICON_SIZE = 12;
+const CONTACT_ICON_GAP = 6;
 
 @Injectable()
 export class CvPdfService {
@@ -175,9 +178,16 @@ export class CvPdfService {
       };
 
       const getContactDetails = () =>
-        [profile.personalInfo.email, profile.personalInfo.location].filter(
-          Boolean,
-        );
+        [
+          {
+            type: 'email' as const,
+            value: profile.personalInfo.email,
+          },
+          {
+            type: 'location' as const,
+            value: profile.personalInfo.location,
+          },
+        ].filter((item) => Boolean(item.value));
 
       const getSkillNames = () => {
         const skillNames = skills
@@ -185,6 +195,78 @@ export class CvPdfService {
           : profile.skills.map((item) => item.skill.name);
 
         return skillNames.filter(Boolean);
+      };
+
+      const renderContactIcon = (
+        type: ContactIconType,
+        x: number,
+        y: number,
+        size = CONTACT_ICON_SIZE,
+      ) => {
+        const centerY = y + size / 2;
+
+        doc.save();
+        doc
+          .lineWidth(1)
+          .strokeColor(template.accentColor)
+          .lineCap('round')
+          .lineJoin('round');
+
+        if (type === 'email') {
+          const envelopeHeight = size * 0.68;
+          const envelopeY = y + (size - envelopeHeight) / 2;
+          const envelopeWidth = size;
+
+          doc
+            .moveTo(x, envelopeY)
+            .lineTo(x + envelopeWidth, envelopeY)
+            .lineTo(x + envelopeWidth, envelopeY + envelopeHeight)
+            .lineTo(x, envelopeY + envelopeHeight)
+            .closePath()
+            .stroke();
+
+          doc
+            .moveTo(x + 0.5, envelopeY + 1)
+            .lineTo(x + envelopeWidth / 2, envelopeY + envelopeHeight * 0.58)
+            .lineTo(x + envelopeWidth - 0.5, envelopeY + 1)
+            .stroke();
+        } else {
+          const centerX = x + size / 2;
+          const radius = size * 0.34;
+          const bottomY = y + size;
+
+          doc
+            .moveTo(centerX, bottomY)
+            .bezierCurveTo(
+              x + size * 0.78,
+              y + size * 0.72,
+              x + size,
+              y + size * 0.42,
+              x + size * 0.78,
+              y + size * 0.18,
+            )
+            .bezierCurveTo(
+              x + size * 0.55,
+              y - size * 0.05,
+              x + size * 0.15,
+              y + size * 0.05,
+              x + size * 0.08,
+              y + size * 0.38,
+            )
+            .bezierCurveTo(
+              x + size * 0.02,
+              y + size * 0.62,
+              x + size * 0.25,
+              y + size * 0.83,
+              centerX,
+              bottomY,
+            )
+            .stroke();
+
+          doc.circle(centerX, centerY - size * 0.08, radius * 0.38).stroke();
+        }
+
+        doc.restore();
       };
 
       const renderInlineItem = (heading: string, details: string[]) => {
@@ -265,18 +347,44 @@ export class CvPdfService {
         }
 
         if (!isTwoColumn) {
-          const contact = getContactDetails().join(' | ');
+          const contactDetails = getContactDetails();
 
-          if (contact) {
-            doc
-              .moveDown(0.5)
-              .font(bodyFont)
-              .fontSize(9)
-              .fillColor(MUTED_COLOR)
-              .text(contact, {
-                width: headerWidth,
-                align: template.headerAlignment,
-              });
+          if (contactDetails.length) {
+            doc.moveDown(0.5);
+
+            for (const detail of contactDetails) {
+              doc.font(bodyFont).fontSize(9).fillColor(MUTED_COLOR);
+
+              const contactY = doc.y;
+              const textWidth = doc.widthOfString(detail.value);
+              const rowWidth = Math.min(
+                textWidth + CONTACT_ICON_SIZE + CONTACT_ICON_GAP,
+                headerWidth,
+              );
+
+              const rowX =
+                template.headerAlignment === 'center'
+                  ? mainX + (headerWidth - rowWidth) / 2
+                  : mainX;
+
+              renderContactIcon(detail.type, rowX, contactY + 1);
+
+              doc
+                .font(bodyFont)
+                .fontSize(9)
+                .fillColor(MUTED_COLOR)
+                .text(
+                  detail.value,
+                  rowX + CONTACT_ICON_SIZE + CONTACT_ICON_GAP,
+                  contactY,
+                  {
+                    width: headerWidth - CONTACT_ICON_SIZE - CONTACT_ICON_GAP,
+                    lineGap: 1,
+                  },
+                );
+
+              doc.y += 3;
+            }
           }
         }
 
@@ -299,8 +407,7 @@ export class CvPdfService {
         let sidebarY = 55;
 
         if (photoBuffer) {
-          const photoX = sidebarX + (SIDEBAR_WIDTH - PHOTO_SIZE) / 2;
-
+          const photoX = (SIDEBAR_WIDTH - PHOTO_SIZE) / 2 + 18;
           renderProfilePhoto(photoX, sidebarY);
           sidebarY += PHOTO_SIZE + 18;
         }
@@ -332,10 +439,37 @@ export class CvPdfService {
           sidebarY = doc.y + 6;
         };
 
+        const addSidebarContact = (
+          type: ContactIconType,
+          value?: string | null,
+        ) => {
+          if (!value) return;
+
+          const iconX = sidebarX + 9;
+          const textX = iconX + CONTACT_ICON_SIZE + CONTACT_ICON_GAP;
+          const textWidth =
+            sidebarTextWidth - CONTACT_ICON_SIZE - CONTACT_ICON_GAP;
+          const fontSize = type === 'email' ? 7 : 8.5;
+
+          renderContactIcon(type, iconX, sidebarY + 1, 10);
+
+          doc
+            .font(bodyFont)
+            .fontSize(fontSize)
+            .fillColor(BODY_COLOR)
+            .text(value, textX, sidebarY, {
+              width: textWidth,
+              lineGap: 2,
+              lineBreak: false,
+            });
+
+          sidebarY = doc.y + 6;
+        };
+
         addSidebarHeading('Contact');
 
         for (const detail of getContactDetails()) {
-          addSidebarText(detail);
+          addSidebarContact(detail.type, detail.value);
         }
 
         if (!isProfessional) return;
@@ -417,11 +551,14 @@ export class CvPdfService {
 
           renderInlineItem(experienceHeading, experienceDetails);
 
+          // Add breathing room between the heading and description.
           if (item.description) {
+            doc.y += 4;
             addText(item.description);
           }
 
-          doc.moveDown(0.5);
+          // Add spacing before the next experience item.
+          doc.y += 7;
         }
       };
 
@@ -446,10 +583,8 @@ export class CvPdfService {
             .filter(Boolean)
             .join(' | ');
 
-          // Institution on its own bold line.
           addItemHeading(item.institutionName ?? '');
 
-          // Degree, field of study and period on the next line.
           if (educationDetails) {
             addText(educationDetails, {
               size: 9,
@@ -457,7 +592,6 @@ export class CvPdfService {
             });
           }
 
-          // Description on a separate line.
           if (item.description) {
             addText(item.description);
           }
