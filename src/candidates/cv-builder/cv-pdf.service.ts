@@ -22,7 +22,9 @@ const SIDEBAR_WIDTH = 135;
 const COLUMN_GAP = 22;
 const BODY_COLOR = '#222222';
 const MUTED_COLOR = '#666666';
-const PHOTO_SIZE = 64;
+const PHOTO_SIZE = 75;
+const PHOTO_BORDER_COLOR = '#e5e7eb';
+const PHOTO_BORDER_WIDTH = 1.5;
 
 @Injectable()
 export class CvPdfService {
@@ -185,6 +187,57 @@ export class CvPdfService {
         return skillNames.filter(Boolean);
       };
 
+      const renderInlineItem = (heading: string, details: string[]) => {
+        const visibleDetails = details.filter(Boolean);
+        const detailsText = visibleDetails.join(' | ');
+
+        if (heading) {
+          doc
+            .font(boldFont)
+            .fontSize(11)
+            .fillColor(BODY_COLOR)
+            .text(heading, {
+              width: mainWidth,
+              continued: Boolean(detailsText),
+            });
+        }
+
+        if (detailsText) {
+          doc
+            .font(bodyFont)
+            .fontSize(9)
+            .fillColor(MUTED_COLOR)
+            .text(`${heading ? ' | ' : ''}${detailsText}`, {
+              width: mainWidth,
+            });
+        }
+      };
+
+      const renderProfilePhoto = (x: number, y: number) => {
+        if (!photoBuffer) return;
+
+        const centerX = x + PHOTO_SIZE / 2;
+        const centerY = y + PHOTO_SIZE / 2;
+        const radius = PHOTO_SIZE / 2;
+
+        doc.save();
+        doc.circle(centerX, centerY, radius).clip();
+        doc.image(photoBuffer, x, y, {
+          cover: [PHOTO_SIZE, PHOTO_SIZE],
+          align: 'center',
+          valign: 'center',
+        });
+        doc.restore();
+
+        doc.save();
+        doc
+          .circle(centerX, centerY, radius - PHOTO_BORDER_WIDTH / 2)
+          .lineWidth(PHOTO_BORDER_WIDTH)
+          .strokeColor(PHOTO_BORDER_COLOR)
+          .stroke();
+        doc.restore();
+      };
+
       const renderHeader = () => {
         const headerWidth = photoBuffer
           ? mainWidth - PHOTO_SIZE - 16
@@ -246,12 +299,9 @@ export class CvPdfService {
         let sidebarY = 55;
 
         if (photoBuffer) {
-          doc.image(photoBuffer, sidebarX + 9, sidebarY, {
-            fit: [PHOTO_SIZE, PHOTO_SIZE],
-            align: 'center',
-            valign: 'center',
-          });
+          const photoX = sidebarX + (SIDEBAR_WIDTH - PHOTO_SIZE) / 2;
 
+          renderProfilePhoto(photoX, sidebarY);
           sidebarY += PHOTO_SIZE + 18;
         }
 
@@ -329,11 +379,9 @@ export class CvPdfService {
       const renderPhoto = () => {
         if (!photoBuffer || isTwoColumn) return;
 
-        doc.image(photoBuffer, mainX + mainWidth - PHOTO_SIZE, 45, {
-          fit: [PHOTO_SIZE, PHOTO_SIZE],
-          align: 'center',
-          valign: 'center',
-        });
+        const photoX = mainX + mainWidth - PHOTO_SIZE;
+
+        renderProfilePhoto(photoX, 45);
       };
 
       const renderSummary = () => {
@@ -353,8 +401,6 @@ export class CvPdfService {
             .filter(Boolean)
             .join(' - ');
 
-          addItemHeading(experienceHeading);
-
           const period = [
             formatDate(item.startDate),
             item.isCurrent ? 'Present' : formatDate(item.endDate),
@@ -367,16 +413,14 @@ export class CvPdfService {
               ? ''
               : formatEmploymentType(item.employmentType),
             period,
-          ]
-            .filter(Boolean)
-            .join(' | ');
+          ].filter(Boolean);
 
-          addText(experienceDetails, {
-            color: MUTED_COLOR,
-            size: 9,
-          });
+          renderInlineItem(experienceHeading, experienceDetails);
 
-          addText(item.description);
+          if (item.description) {
+            addText(item.description);
+          }
+
           doc.moveDown(0.5);
         }
       };
@@ -387,18 +431,37 @@ export class CvPdfService {
         addHeading('Education');
 
         for (const item of educations) {
+          const educationTitle = [item.degree, item.fieldOfStudy]
+            .filter(Boolean)
+            .join(' - ');
+
+          const educationPeriod = [
+            formatDate(item.startDate),
+            formatDate(item.endDate),
+          ]
+            .filter(Boolean)
+            .join(' - ');
+
+          const educationDetails = [educationTitle, educationPeriod]
+            .filter(Boolean)
+            .join(' | ');
+
+          // Institution on its own bold line.
           addItemHeading(item.institutionName ?? '');
 
-          addText([item.degree, item.fieldOfStudy].filter(Boolean).join(' - '));
+          // Degree, field of study and period on the next line.
+          if (educationDetails) {
+            addText(educationDetails, {
+              size: 9,
+              color: MUTED_COLOR,
+            });
+          }
 
-          addText(
-            [formatDate(item.startDate), formatDate(item.endDate)]
-              .filter(Boolean)
-              .join(' - '),
-            { color: MUTED_COLOR, size: 9 },
-          );
+          // Description on a separate line.
+          if (item.description) {
+            addText(item.description);
+          }
 
-          addText(item.description);
           doc.moveDown(0.5);
         }
       };
@@ -418,26 +481,27 @@ export class CvPdfService {
         addHeading('Certifications');
 
         for (const item of certifications) {
-          addItemHeading(item.name ?? '');
-          addText(item.issuingOrganization);
-
-          addText(
-            item.issueDate ? `Issued: ${formatDate(item.issueDate)}` : null,
-          );
-
-          addText(
+          const certificationDetails = [
+            item.issuingOrganization ?? '',
+            item.issueDate ? `Issued: ${formatDate(item.issueDate)}` : '',
             item.expirationDate
               ? `Expires: ${formatDate(item.expirationDate)}`
-              : null,
-          );
+              : '',
+          ];
 
-          addText(
-            item.credentialId ? `Credential ID: ${item.credentialId}` : null,
-          );
+          renderInlineItem(item.name ?? '', certificationDetails);
 
-          addText(
-            item.credentialUrl ? `Credential URL: ${item.credentialUrl}` : null,
-          );
+          const credentialDetails = [
+            item.credentialId ? `Credential ID: ${item.credentialId}` : '',
+            item.credentialUrl ? `Credential URL: ${item.credentialUrl}` : '',
+          ].filter(Boolean);
+
+          if (credentialDetails.length) {
+            addText(credentialDetails.join(' | '), {
+              color: MUTED_COLOR,
+              size: 8.5,
+            });
+          }
 
           doc.moveDown(0.4);
         }
@@ -479,6 +543,11 @@ export class CvPdfService {
       };
 
       renderSidebar();
+
+      // Restore the main content cursor after rendering the sidebar.
+      doc.x = mainX;
+      doc.y = 45;
+
       renderPhoto();
       renderHeader();
 
