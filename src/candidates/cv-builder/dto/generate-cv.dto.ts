@@ -191,6 +191,10 @@ export class GenerateCvDto {
   includePhoto = false;
 
   @IsOptional()
+  @IsBoolean()
+  includeEmploymentType = true;
+
+  @IsOptional()
   @ValidateNested()
   @Type(() => CvContentOverridesDto)
   content?: CvContentOverridesDto;

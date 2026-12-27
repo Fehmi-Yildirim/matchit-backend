@@ -354,10 +354,6 @@ export class CvPdfService {
             .join(' - ');
 
           addItemHeading(experienceHeading);
-          addText(formatEmploymentType(item.employmentType), {
-            color: MUTED_COLOR,
-            size: 9,
-          });
 
           const period = [
             formatDate(item.startDate),
@@ -366,7 +362,20 @@ export class CvPdfService {
             .filter(Boolean)
             .join(' - ');
 
-          addText(period, { color: MUTED_COLOR, size: 9 });
+          const experienceDetails = [
+            options.includeEmploymentType === false
+              ? ''
+              : formatEmploymentType(item.employmentType),
+            period,
+          ]
+            .filter(Boolean)
+            .join(' | ');
+
+          addText(experienceDetails, {
+            color: MUTED_COLOR,
+            size: 9,
+          });
+
           addText(item.description);
           doc.moveDown(0.5);
         }

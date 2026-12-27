@@ -134,6 +134,7 @@ export class CvBuilderService {
           ? '/api/v1/candidates/me/photo'
           : null,
       includePhoto: options.includePhoto ?? false,
+      includeEmploymentType: options.includeEmploymentType ?? true,
       headline: content?.headline ?? profile.headline,
       summaryTitle: content?.summaryTitle ?? 'Professional summary',
       summary: content?.summary ?? profile.summary,
