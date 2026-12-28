@@ -4,12 +4,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { PrismaService } from '../database/prisma.service';
-import { CandidatesService } from './candidates.service';
 import { SettingsService } from '../settings/settings.service';
+import { CloudinaryService } from '../cloudinary/cloudinary.service';
+import { CandidatesService } from './candidates.service';
 import { UploadedCandidatePhoto } from './uploaded-photo.interface';
 
 describe('CandidatesService', () => {
@@ -32,8 +34,15 @@ describe('CandidatesService', () => {
     getCvRetentionDays: jest.fn(),
   };
 
+  const cloudinaryMock = {
+    uploadPhoto: jest.fn(),
+    getPhoto: jest.fn(),
+    deletePhoto: jest.fn(),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
+    cloudinaryMock.deletePhoto.mockResolvedValue(undefined);
 
     originalStorageRoot = process.env.CV_UPLOAD_DIR;
     storageRoot = await mkdtemp(join(tmpdir(), 'matchit-candidates-'));
@@ -49,6 +58,10 @@ describe('CandidatesService', () => {
         {
           provide: SettingsService,
           useValue: settingsMock,
+        },
+        {
+          provide: CloudinaryService,
+          useValue: cloudinaryMock,
         },
       ],
     }).compile();
@@ -80,6 +93,7 @@ describe('CandidatesService', () => {
         availabilityDate: null,
         remotePreference: null,
         photoPath: null,
+        photoPublicId: null,
         cvOriginalName: null,
         cvMimeType: null,
         cvSize: null,
@@ -96,6 +110,7 @@ describe('CandidatesService', () => {
 
       const expectedProfile = { ...candidate };
       delete expectedProfile.photoPath;
+      delete expectedProfile.photoPublicId;
 
       expect(result).toMatchObject({
         ...expectedProfile,
@@ -103,6 +118,7 @@ describe('CandidatesService', () => {
         cvUrl: null,
       });
       expect(result).not.toHaveProperty('photoPath');
+      expect(result).not.toHaveProperty('photoPublicId');
 
       expect(prismaMock.candidate.findUnique).toHaveBeenCalledWith({
         where: {
@@ -120,6 +136,7 @@ describe('CandidatesService', () => {
           availabilityDate: true,
           remotePreference: true,
           photoPath: true,
+          photoPublicId: true,
           cvOriginalName: true,
           cvMimeType: true,
           cvSize: true,
@@ -132,11 +149,12 @@ describe('CandidatesService', () => {
       });
     });
 
-    it('should return a photo URL when the candidate has a profile photo', async () => {
+    it('should return a photo URL when the candidate has a Cloudinary photo', async () => {
       prismaMock.candidate.findUnique.mockResolvedValue({
         id: 'candidate-1',
         userId: 'user-1',
-        photoPath: 'profile-photos/photo.jpg',
+        photoPath: null,
+        photoPublicId: 'matchit/profile-photos/photo-123',
         cvOriginalName: null,
         cvExpiresAt: null,
       });
@@ -296,22 +314,24 @@ describe('CandidatesService', () => {
       size: 18,
     };
 
-    it('should upload a profile photo and return its URL', async () => {
-      let savedPath: string | null = null;
+    const uploadedPublicId = 'matchit/profile-photos/candidate-1-123';
+
+    it('should upload a profile photo to Cloudinary and save its public ID', async () => {
       prismaMock.candidate.findUnique.mockResolvedValue({
         id: 'candidate-1',
         photoPath: null,
+        photoPublicId: null,
       });
 
-      prismaMock.candidate.update.mockImplementation(
-        ({ data }: { data: { photoPath: string | null } }) => {
-          savedPath = data.photoPath;
-          return Promise.resolve({
-            id: 'candidate-1',
-            photoPath: savedPath,
-          });
-        },
-      );
+      cloudinaryMock.uploadPhoto.mockResolvedValue({
+        publicId: uploadedPublicId,
+      });
+
+      prismaMock.candidate.update.mockResolvedValue({
+        id: 'candidate-1',
+        photoPath: null,
+        photoPublicId: uploadedPublicId,
+      });
 
       const result = await service.uploadPhoto('user-1', photo);
 
@@ -320,64 +340,59 @@ describe('CandidatesService', () => {
         photoUrl: '/api/v1/candidates/me/photo',
       });
 
+      expect(cloudinaryMock.uploadPhoto).toHaveBeenCalledWith(
+        photo.buffer,
+        'candidate-1',
+      );
+
       expect(prismaMock.candidate.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
             id: 'candidate-1',
           },
+          data: {
+            photoPublicId: uploadedPublicId,
+            photoPath: null,
+          },
         }),
       );
 
-      if (savedPath === null) {
-        throw new Error('Expected the photo path to be saved');
-      }
-      expect(savedPath.replace(/\\/g, '/')).toMatch(
-        /^profile-photos\/[0-9a-f-]+\.png$/,
-      );
-      const savedFile = await readFile(join(storageRoot, savedPath));
-
-      expect(savedFile).toEqual(photo.buffer);
+      expect(cloudinaryMock.deletePhoto).not.toHaveBeenCalled();
     });
 
-    it('should replace an existing profile photo', async () => {
-      let savedPath: string | null = null;
-      const oldPhotoPath = 'profile-photos/old-photo.jpg';
-      const oldPhotoAbsolutePath = join(storageRoot, oldPhotoPath);
-
-      await import('node:fs/promises').then(({ mkdir }) =>
-        mkdir(join(storageRoot, 'profile-photos'), {
-          recursive: true,
-        }),
-      );
-
-      await writeFile(oldPhotoAbsolutePath, 'old-photo');
+    it('should replace an existing Cloudinary profile photo', async () => {
+      const oldPublicId = 'matchit/profile-photos/old-photo';
 
       prismaMock.candidate.findUnique.mockResolvedValue({
         id: 'candidate-1',
-        photoPath: oldPhotoPath,
+        photoPath: null,
+        photoPublicId: oldPublicId,
       });
 
-      prismaMock.candidate.update.mockImplementation(
-        ({ data }: { data: { photoPath: string | null } }) => {
-          savedPath = data.photoPath;
-          return Promise.resolve({
-            id: 'candidate-1',
-            photoPath: savedPath,
-          });
-        },
-      );
+      cloudinaryMock.uploadPhoto.mockResolvedValue({
+        publicId: uploadedPublicId,
+      });
+
+      prismaMock.candidate.update.mockResolvedValue({
+        id: 'candidate-1',
+        photoPath: null,
+        photoPublicId: uploadedPublicId,
+      });
 
       await service.uploadPhoto('user-1', photo);
 
-      await expect(readFile(oldPhotoAbsolutePath)).rejects.toMatchObject({
-        code: 'ENOENT',
-      });
+      expect(cloudinaryMock.uploadPhoto).toHaveBeenCalledWith(
+        photo.buffer,
+        'candidate-1',
+      );
+      expect(cloudinaryMock.deletePhoto).toHaveBeenCalledWith(oldPublicId);
     });
 
     it('should reject unsupported photo types', async () => {
       prismaMock.candidate.findUnique.mockResolvedValue({
         id: 'candidate-1',
         photoPath: null,
+        photoPublicId: null,
       });
 
       await expect(
@@ -387,6 +402,7 @@ describe('CandidatesService', () => {
         }),
       ).rejects.toThrow();
 
+      expect(cloudinaryMock.uploadPhoto).not.toHaveBeenCalled();
       expect(prismaMock.candidate.update).not.toHaveBeenCalled();
     });
 
@@ -396,12 +412,19 @@ describe('CandidatesService', () => {
       await expect(service.uploadPhoto('user-1', photo)).rejects.toThrow(
         NotFoundException,
       );
+
+      expect(cloudinaryMock.uploadPhoto).not.toHaveBeenCalled();
     });
 
-    it('should remove the newly uploaded file if the database update fails', async () => {
+    it('should delete the newly uploaded Cloudinary photo if the database update fails', async () => {
       prismaMock.candidate.findUnique.mockResolvedValue({
         id: 'candidate-1',
         photoPath: null,
+        photoPublicId: null,
+      });
+
+      cloudinaryMock.uploadPhoto.mockResolvedValue({
+        publicId: uploadedPublicId,
       });
 
       prismaMock.candidate.update.mockRejectedValue(
@@ -412,47 +435,74 @@ describe('CandidatesService', () => {
         'Database error',
       );
 
-      const photoDirectory = join(storageRoot, 'profile-photos');
-      const { readdir } = await import('node:fs/promises');
-      const files = await readdir(photoDirectory);
-
-      expect(files).toHaveLength(0);
+      expect(cloudinaryMock.deletePhoto).toHaveBeenCalledWith(uploadedPublicId);
     });
   });
 
   describe('getPhoto', () => {
-    it('should return the profile photo stream and MIME type', async () => {
-      const photoPath = 'profile-photos/profile.jpg';
+    it('should return the Cloudinary photo stream and MIME type', async () => {
+      const publicId = 'matchit/profile-photos/profile-123';
       const photoContent = Buffer.from('test-photo-content');
 
-      await import('node:fs/promises').then(({ mkdir }) =>
-        mkdir(join(storageRoot, 'profile-photos'), {
-          recursive: true,
-        }),
-      );
+      cloudinaryMock.getPhoto.mockResolvedValue({
+        publicId,
+        mimeType: 'image/jpeg',
+        stream: Readable.from([photoContent]),
+      });
 
+      prismaMock.candidate.findUnique.mockResolvedValue({
+        photoPath: null,
+        photoPublicId: publicId,
+      });
+
+      const result = await service.getPhoto('user-1');
+
+      expect(cloudinaryMock.getPhoto).toHaveBeenCalledWith(publicId);
+      expect(result.mimeType).toBe('image/jpeg');
+
+      const chunks: Buffer[] = [];
+
+      for await (const chunk of result.stream) {
+        chunks.push(
+          typeof chunk === 'string'
+            ? Buffer.from(chunk)
+            : Buffer.from(chunk as Uint8Array),
+        );
+      }
+
+      expect(Buffer.concat(chunks)).toEqual(photoContent);
+    });
+
+    it('should return a legacy local photo when no Cloudinary public ID exists', async () => {
+      const photoPath = 'profile-photos/profile.jpg';
+      const photoContent = Buffer.from('legacy-photo-content');
+
+      await mkdir(join(storageRoot, 'profile-photos'), {
+        recursive: true,
+      });
       await writeFile(join(storageRoot, photoPath), photoContent);
 
       prismaMock.candidate.findUnique.mockResolvedValue({
         photoPath,
+        photoPublicId: null,
       });
 
       const result = await service.getPhoto('user-1');
 
       expect(result.mimeType).toBe('image/jpeg');
-      expect(result.stream).toBeDefined();
 
       const chunks: Buffer[] = [];
 
       for await (const chunk of result.stream) {
-        if (typeof chunk === 'string') {
-          chunks.push(Buffer.from(chunk));
-        } else {
-          chunks.push(Buffer.from(chunk as Uint8Array));
-        }
+        chunks.push(
+          typeof chunk === 'string'
+            ? Buffer.from(chunk)
+            : Buffer.from(chunk as Uint8Array),
+        );
       }
 
       expect(Buffer.concat(chunks)).toEqual(photoContent);
+      expect(cloudinaryMock.getPhoto).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException when the candidate does not exist', async () => {
@@ -466,6 +516,7 @@ describe('CandidatesService', () => {
     it('should throw NotFoundException when no profile photo exists', async () => {
       prismaMock.candidate.findUnique.mockResolvedValue({
         photoPath: null,
+        photoPublicId: null,
       });
 
       await expect(service.getPhoto('user-1')).rejects.toThrow(
@@ -475,26 +526,19 @@ describe('CandidatesService', () => {
   });
 
   describe('deletePhoto', () => {
-    it('should delete the profile photo and clear its database reference', async () => {
-      const photoPath = 'profile-photos/profile.png';
-      const photoAbsolutePath = join(storageRoot, photoPath);
-
-      await import('node:fs/promises').then(({ mkdir }) =>
-        mkdir(join(storageRoot, 'profile-photos'), {
-          recursive: true,
-        }),
-      );
-
-      await writeFile(photoAbsolutePath, 'test-photo');
+    it('should delete the Cloudinary photo and clear its database reference', async () => {
+      const publicId = 'matchit/profile-photos/profile-123';
 
       prismaMock.candidate.findUnique.mockResolvedValue({
         id: 'candidate-1',
-        photoPath,
+        photoPath: null,
+        photoPublicId: publicId,
       });
 
       prismaMock.candidate.update.mockResolvedValue({
         id: 'candidate-1',
         photoPath: null,
+        photoPublicId: null,
       });
 
       const result = await service.deletePhoto('user-1');
@@ -509,12 +553,55 @@ describe('CandidatesService', () => {
         },
         data: {
           photoPath: null,
+          photoPublicId: null,
+        },
+      });
+
+      expect(cloudinaryMock.deletePhoto).toHaveBeenCalledWith(publicId);
+    });
+
+    it('should delete a legacy local photo and clear its database reference', async () => {
+      const photoPath = 'profile-photos/profile.png';
+      const photoAbsolutePath = join(storageRoot, photoPath);
+
+      await mkdir(join(storageRoot, 'profile-photos'), {
+        recursive: true,
+      });
+      await writeFile(photoAbsolutePath, 'test-photo');
+
+      prismaMock.candidate.findUnique.mockResolvedValue({
+        id: 'candidate-1',
+        photoPath,
+        photoPublicId: null,
+      });
+
+      prismaMock.candidate.update.mockResolvedValue({
+        id: 'candidate-1',
+        photoPath: null,
+        photoPublicId: null,
+      });
+
+      const result = await service.deletePhoto('user-1');
+
+      expect(result).toEqual({
+        message: 'Profile photo deleted successfully',
+      });
+
+      expect(prismaMock.candidate.update).toHaveBeenCalledWith({
+        where: {
+          id: 'candidate-1',
+        },
+        data: {
+          photoPath: null,
+          photoPublicId: null,
         },
       });
 
       await expect(readFile(photoAbsolutePath)).rejects.toMatchObject({
         code: 'ENOENT',
       });
+
+      expect(cloudinaryMock.deletePhoto).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException when the candidate does not exist', async () => {
@@ -529,6 +616,7 @@ describe('CandidatesService', () => {
       prismaMock.candidate.findUnique.mockResolvedValue({
         id: 'candidate-1',
         photoPath: null,
+        photoPublicId: null,
       });
 
       await expect(service.deletePhoto('user-1')).rejects.toThrow(
@@ -536,6 +624,7 @@ describe('CandidatesService', () => {
       );
 
       expect(prismaMock.candidate.update).not.toHaveBeenCalled();
+      expect(cloudinaryMock.deletePhoto).not.toHaveBeenCalled();
     });
   });
 });

@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { execFile } from 'node:child_process';
@@ -19,12 +20,13 @@ import {
 import { basename, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
+import { inspect, promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 
 import { PrismaService } from '../database/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { CreateCandidateDto } from './dto/create-candidate.dto';
 import { UpdateCandidateDto } from './dto/update-candidate.dto';
 import { UploadedCandidateCv } from './uploaded-cv.interface';
@@ -35,9 +37,12 @@ const PDF_MIME_TYPE = 'application/pdf';
 
 @Injectable()
 export class CandidatesService {
+  private readonly logger = new Logger(CandidatesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
+    private readonly cloudinaryService: CloudinaryService,
   ) {}
 
   async getMe(userId: string) {
@@ -62,6 +67,7 @@ export class CandidatesService {
         cvExpiresAt: true,
         cvRetentionConsent: true,
         photoPath: true,
+        photoPublicId: true,
         cvConsentAt: true,
         createdAt: true,
         updatedAt: true,
@@ -72,11 +78,11 @@ export class CandidatesService {
       throw new NotFoundException('Candidate profile not found');
     }
 
-    const { photoPath, ...profile } = candidate;
+    const { photoPath, photoPublicId, ...profile } = candidate;
 
     return {
       ...profile,
-      photoUrl: this.getPhotoUrl(photoPath),
+      photoUrl: this.getPhotoUrl(photoPublicId, photoPath),
       cvUrl: this.getCvUrl(
         candidate.id,
         candidate.cvExpiresAt,
@@ -295,7 +301,6 @@ export class CandidatesService {
     }
 
     const storageRoot = this.getStorageRoot();
-
     const filePath = resolve(storageRoot, candidate.cvPath);
 
     if (!filePath.startsWith(`${storageRoot}${sep}`)) {
@@ -357,10 +362,13 @@ export class CandidatesService {
 
   async uploadPhoto(userId: string, file: UploadedCandidatePhoto) {
     const candidate = await this.prisma.candidate.findUnique({
-      where: { userId },
+      where: {
+        userId,
+      },
       select: {
         id: true,
         photoPath: true,
+        photoPublicId: true,
       },
     });
 
@@ -368,54 +376,75 @@ export class CandidatesService {
       throw new NotFoundException('Candidate profile not found');
     }
 
-    const extensionByMimeType: Record<string, string> = {
-      'image/jpeg': '.jpg',
-      'image/png': '.png',
-      'image/webp': '.webp',
-    };
+    const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp'];
 
-    const extension = extensionByMimeType[file.mimetype];
-
-    if (!extension) {
+    if (!allowedMimeTypes.includes(file.mimetype)) {
       throw new BadRequestException('Photo must be JPEG, PNG, or WebP');
     }
 
-    const uploadDirectory = join(this.getStorageRoot(), 'profile-photos');
+    const uploadedPhoto = await this.cloudinaryService.uploadPhoto(
+      file.buffer,
+      candidate.id,
+    );
 
-    await mkdir(uploadDirectory, { recursive: true });
-
-    const photoPath = join('profile-photos', `${randomUUID()}${extension}`);
-
-    const absolutePath = join(this.getStorageRoot(), photoPath);
-
-    await writeFile(absolutePath, file.buffer, {
-      flag: 'wx',
-    });
+    let updatedCandidate: {
+      photoPublicId: string | null;
+      photoPath: string | null;
+    };
 
     try {
-      const updatedCandidate = await this.prisma.candidate.update({
-        where: { id: candidate.id },
-        data: { photoPath },
+      updatedCandidate = await this.prisma.candidate.update({
+        where: {
+          id: candidate.id,
+        },
+        data: {
+          photoPublicId: uploadedPhoto.publicId,
+          photoPath: null,
+        },
         select: {
-          id: true,
+          photoPublicId: true,
           photoPath: true,
         },
       });
-
-      if (candidate.photoPath) {
-        await unlink(join(this.getStorageRoot(), candidate.photoPath)).catch(
-          () => undefined,
-        );
-      }
-
-      return {
-        message: 'Profile photo uploaded successfully',
-        photoUrl: this.getPhotoUrl(updatedCandidate.photoPath),
-      };
     } catch (error) {
-      await unlink(absolutePath).catch(() => undefined);
+      await this.cloudinaryService
+        .deletePhoto(uploadedPhoto.publicId)
+        .catch((cleanupError: unknown) => {
+          this.logger.error(
+            'Failed to clean up an uploaded Cloudinary photo after a database error',
+            cleanupError instanceof Error
+              ? cleanupError.stack
+              : inspect(cleanupError),
+          );
+        });
+
       throw error;
     }
+
+    if (candidate.photoPublicId) {
+      await this.cloudinaryService
+        .deletePhoto(candidate.photoPublicId)
+        .catch((error: unknown) => {
+          this.logger.error(
+            'Failed to delete the previous Cloudinary profile photo',
+            error instanceof Error ? error.stack : inspect(error),
+          );
+        });
+    }
+
+    if (candidate.photoPath) {
+      await unlink(join(this.getStorageRoot(), candidate.photoPath)).catch(
+        () => undefined,
+      );
+    }
+
+    return {
+      message: 'Profile photo uploaded successfully',
+      photoUrl: this.getPhotoUrl(
+        updatedCandidate.photoPublicId,
+        updatedCandidate.photoPath,
+      ),
+    };
   }
 
   async getPhoto(userId: string): Promise<{
@@ -423,14 +452,28 @@ export class CandidatesService {
     mimeType: string;
   }> {
     const candidate = await this.prisma.candidate.findUnique({
-      where: { userId },
+      where: {
+        userId,
+      },
       select: {
         photoPath: true,
+        photoPublicId: true,
       },
     });
 
     if (!candidate) {
       throw new NotFoundException('Candidate profile not found');
+    }
+
+    if (candidate.photoPublicId) {
+      const photo = await this.cloudinaryService.getPhoto(
+        candidate.photoPublicId,
+      );
+
+      return {
+        stream: photo.stream,
+        mimeType: photo.mimeType,
+      };
     }
 
     if (!candidate.photoPath) {
@@ -469,10 +512,13 @@ export class CandidatesService {
 
   async deletePhoto(userId: string) {
     const candidate = await this.prisma.candidate.findUnique({
-      where: { userId },
+      where: {
+        userId,
+      },
       select: {
         id: true,
         photoPath: true,
+        photoPublicId: true,
       },
     });
 
@@ -480,28 +526,47 @@ export class CandidatesService {
       throw new NotFoundException('Candidate profile not found');
     }
 
-    if (!candidate.photoPath) {
+    if (!candidate.photoPath && !candidate.photoPublicId) {
       throw new NotFoundException('Profile photo not found');
     }
 
     await this.prisma.candidate.update({
-      where: { id: candidate.id },
+      where: {
+        id: candidate.id,
+      },
       data: {
         photoPath: null,
+        photoPublicId: null,
       },
     });
 
-    await unlink(join(this.getStorageRoot(), candidate.photoPath)).catch(
-      () => undefined,
-    );
+    if (candidate.photoPublicId) {
+      await this.cloudinaryService
+        .deletePhoto(candidate.photoPublicId)
+        .catch((error: unknown) => {
+          this.logger.error(
+            'Failed to delete the Cloudinary profile photo',
+            error instanceof Error ? error.stack : inspect(error),
+          );
+        });
+    }
+
+    if (candidate.photoPath) {
+      await unlink(join(this.getStorageRoot(), candidate.photoPath)).catch(
+        () => undefined,
+      );
+    }
 
     return {
       message: 'Profile photo deleted successfully',
     };
   }
 
-  private getPhotoUrl(photoPath: string | null): string | null {
-    if (!photoPath) {
+  private getPhotoUrl(
+    photoPublicId: string | null,
+    photoPath: string | null,
+  ): string | null {
+    if (!photoPublicId && !photoPath) {
       return null;
     }
 
@@ -551,6 +616,7 @@ export class CandidatesService {
     try {
       await writeFile(inputPath, file.buffer, { flag: 'wx' });
       const executable = process.env.LIBREOFFICE_BIN || 'soffice';
+
       try {
         await execFileAsync(
           executable,
@@ -570,16 +636,20 @@ export class CandidatesService {
           // LibreOffice is optional: preserve the original document if it is not installed.
           return null;
         }
+
         throw error;
       }
 
       const pdf = await readFile(outputPath);
+
       if (pdf.subarray(0, 5).toString() !== '%PDF-') {
         throw new Error('Converter did not produce a valid PDF');
       }
+
       if (pdf.length > 10 * 1024 * 1024) {
         throw new Error('Converted CV exceeds the maximum file size');
       }
+
       return pdf;
     } catch {
       throw new InternalServerErrorException(
