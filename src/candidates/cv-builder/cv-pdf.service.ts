@@ -133,9 +133,11 @@ export class CvPdfService {
             .strokeColor(template.accentColor)
             .lineWidth(0.7)
             .stroke();
-        }
 
-        doc.moveDown(layout.spacing.sectionAfterHeading);
+          doc.moveDown(layout.spacing.sectionAfterDivider);
+        } else {
+          doc.moveDown(layout.spacing.sectionAfterHeading);
+        }
       };
 
       const addItemHeading = (value: string) => {
