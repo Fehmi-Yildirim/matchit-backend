@@ -29,6 +29,7 @@ export class CvBuilderService {
             summary: true,
             location: true,
             photoPath: true,
+            photoPublicId: true,
             workExperiences: {
               orderBy: { startDate: 'desc' },
               select: {
@@ -98,6 +99,7 @@ export class CvBuilderService {
         location: user.candidate.location,
       },
       photoPath: user.candidate.photoPath,
+      photoPublicId: user.candidate.photoPublicId,
       headline: user.candidate.headline,
       summary: user.candidate.summary,
       workExperiences: user.candidate.workExperiences,
@@ -110,12 +112,13 @@ export class CvBuilderService {
 
   async getBuilderData(userId: string) {
     const profile = await this.getProfile(userId);
-    const { photoPath, ...publicProfile } = profile;
+    const { photoPath, photoPublicId, ...publicProfile } = profile;
+    const hasPhoto = Boolean(photoPublicId || photoPath);
 
     return {
       profile: {
         ...publicProfile,
-        photoUrl: photoPath ? '/api/v1/candidates/me/photo' : null,
+        photoUrl: hasPhoto ? '/api/v1/candidates/me/photo' : null,
       },
       templates: CV_TEMPLATES,
     };
@@ -124,15 +127,14 @@ export class CvBuilderService {
   async getPreviewData(userId: string, options: GenerateCvDto) {
     const profile = await this.getProfile(userId);
     const content = options.content;
+    const hasPhoto = Boolean(profile.photoPublicId || profile.photoPath);
 
     return {
       template: getCvTemplate(options.template ?? 'modern'),
       sections: options.sections ?? DEFAULT_SECTIONS,
       personalInfo: profile.personalInfo,
       photoUrl:
-        options.includePhoto && profile.photoPath
-          ? '/api/v1/candidates/me/photo'
-          : null,
+        options.includePhoto && hasPhoto ? '/api/v1/candidates/me/photo' : null,
       includePhoto: options.includePhoto ?? false,
       includeEmploymentType: options.includeEmploymentType ?? true,
       headline: content?.headline ?? profile.headline,
