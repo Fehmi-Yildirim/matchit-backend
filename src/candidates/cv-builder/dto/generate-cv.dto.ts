@@ -10,7 +10,14 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-export const CV_TEMPLATES = ['modern', 'professional', 'minimal'] as const;
+export const CV_TEMPLATES = [
+  'modern',
+  'executive',
+  'minimal',
+  'creative',
+  'professional',
+  'elegant',
+] as const;
 
 export type CvTemplateId = (typeof CV_TEMPLATES)[number];
 
@@ -178,6 +185,14 @@ export class GenerateCvDto {
   @ArrayUnique()
   @IsIn(CV_SECTIONS, { each: true })
   sections?: CvSectionId[];
+
+  @IsOptional()
+  @IsBoolean()
+  includePhoto = false;
+
+  @IsOptional()
+  @IsBoolean()
+  includeEmploymentType = true;
 
   @IsOptional()
   @ValidateNested()
