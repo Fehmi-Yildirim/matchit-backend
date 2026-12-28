@@ -133,11 +133,9 @@ export class CvPdfService {
             .strokeColor(template.accentColor)
             .lineWidth(0.7)
             .stroke();
-
-          doc.moveDown(layout.spacing.sectionAfterDivider);
-        } else {
-          doc.moveDown(layout.spacing.sectionAfterHeading);
         }
+
+        doc.moveDown(layout.spacing.sectionAfterHeading);
       };
 
       const addItemHeading = (value: string) => {
@@ -321,9 +319,10 @@ export class CvPdfService {
       };
 
       const renderHeader = () => {
-        const headerWidth = photoBuffer
-          ? mainWidth - layout.photo.size - 16
-          : mainWidth;
+        const headerWidth = Math.max(
+          0,
+          photoBuffer ? mainWidth - layout.photo.size - 16 : mainWidth,
+        );
 
         doc
           .font(boldFont)
@@ -352,44 +351,111 @@ export class CvPdfService {
           if (contactDetails.length) {
             doc.moveDown(0.5);
 
-            for (const detail of contactDetails) {
-              doc
-                .font(bodyFont)
-                .fontSize(layout.typography.metadataSize)
-                .fillColor(MUTED_COLOR);
+            doc
+              .font(bodyFont)
+              .fontSize(layout.typography.metadataSize)
+              .fillColor(MUTED_COLOR);
 
-              const contactY = doc.y;
-              const textWidth = doc.widthOfString(detail.value);
-              const rowWidth = Math.min(
-                textWidth + layout.contact.iconSize + layout.contact.iconGap,
-                headerWidth,
+            const iconWidth = layout.contact.iconSize;
+            const iconGap = layout.contact.iconGap;
+            const itemGap = 18;
+            const availableTextWidth = Math.max(
+              0,
+              headerWidth - iconWidth - iconGap,
+            );
+
+            const items = contactDetails.map((detail) => {
+              const measuredTextWidth = doc.widthOfString(detail.value);
+              const textWidth = Math.min(measuredTextWidth, availableTextWidth);
+
+              const textHeight = doc.heightOfString(detail.value, {
+                width: textWidth,
+                lineGap: 1,
+              });
+
+              return {
+                ...detail,
+                textWidth,
+                textHeight,
+                width: iconWidth + iconGap + textWidth,
+              };
+            });
+
+            const rows: (typeof items)[] = [];
+            let currentRow: typeof items = [];
+            let currentRowWidth = 0;
+
+            for (const item of items) {
+              const requiredWidth =
+                currentRowWidth +
+                (currentRow.length > 0 ? itemGap : 0) +
+                item.width;
+
+              if (currentRow.length > 0 && requiredWidth > headerWidth) {
+                rows.push(currentRow);
+                currentRow = [];
+                currentRowWidth = 0;
+              }
+
+              currentRow.push(item);
+              currentRowWidth +=
+                item.width + (currentRow.length > 1 ? itemGap : 0);
+            }
+
+            if (currentRow.length > 0) {
+              rows.push(currentRow);
+            }
+
+            for (const row of rows) {
+              const totalItemsWidth = row.reduce(
+                (total, item) => total + item.width,
+                0,
               );
 
-              const rowX =
+              const remainingWidth = Math.max(0, headerWidth - totalItemsWidth);
+
+              const gap =
+                template.headerAlignment === 'left' && row.length > 1
+                  ? remainingWidth / (row.length - 1)
+                  : itemGap;
+
+              const rowWidth =
+                totalItemsWidth + gap * Math.max(0, row.length - 1);
+
+              let itemX =
                 template.headerAlignment === 'center'
                   ? mainX + (headerWidth - rowWidth) / 2
                   : mainX;
 
-              renderContactIcon(detail.type, rowX, contactY + 1);
+              const rowHeight = Math.max(
+                iconWidth,
+                ...row.map((item) => item.textHeight),
+              );
 
-              doc
-                .font(bodyFont)
-                .fontSize(layout.typography.metadataSize)
-                .fillColor(MUTED_COLOR)
-                .text(
-                  detail.value,
-                  rowX + layout.contact.iconSize + layout.contact.iconGap,
-                  contactY,
-                  {
-                    width:
-                      headerWidth -
-                      layout.contact.iconSize -
-                      layout.contact.iconGap,
+              const contactY = doc.y;
+
+              for (const item of row) {
+                const textY = contactY + (rowHeight - item.textHeight) / 2;
+
+                // Align every contact icon with the bottom of its text.
+                const iconY = textY + item.textHeight - iconWidth;
+
+                renderContactIcon(item.type, itemX, iconY);
+
+                doc
+                  .font(bodyFont)
+                  .fontSize(layout.typography.metadataSize)
+                  .fillColor(MUTED_COLOR)
+                  .text(item.value, itemX + iconWidth + iconGap, textY, {
+                    width: item.textWidth,
                     lineGap: 1,
-                  },
-                );
+                  });
 
-              doc.y += 3;
+                itemX += item.width + gap;
+              }
+
+              doc.y = contactY + rowHeight + 3;
+              doc.x = mainX;
             }
           }
         }
@@ -459,18 +525,28 @@ export class CvPdfService {
         ) => {
           if (!value) return;
 
+          const iconSize = layout.contact.iconSize;
           const iconX = sidebarX + 9;
-          const textX =
-            iconX + layout.contact.iconSize + layout.contact.iconGap;
+          const textX = iconX + iconSize + layout.contact.iconGap;
           const textWidth =
-            sidebarTextWidth - layout.contact.iconSize - layout.contact.iconGap;
+            sidebarTextWidth - iconSize - layout.contact.iconGap;
 
           const fontSize =
             type === 'email'
               ? layout.typography.sidebarEmailSize
               : layout.typography.sidebarBodySize;
 
-          renderContactIcon(type, iconX, sidebarY + 1);
+          doc.font(bodyFont).fontSize(fontSize);
+
+          const textHeight = doc.heightOfString(value, {
+            width: textWidth,
+            lineGap: layout.typography.lineGap,
+          });
+
+          // Apply the same bottom-alignment rule to every sidebar contact icon.
+          const iconY = sidebarY + textHeight - iconSize;
+
+          renderContactIcon(type, iconX, iconY);
 
           doc
             .font(bodyFont)
@@ -479,7 +555,6 @@ export class CvPdfService {
             .text(value, textX, sidebarY, {
               width: textWidth,
               lineGap: layout.typography.lineGap,
-              lineBreak: false,
             });
 
           sidebarY = doc.y + 6;
@@ -575,7 +650,9 @@ export class CvPdfService {
             addText(item.description);
           }
 
-          doc.y += layout.spacing.experienceItemAfter;
+          if (item !== experiences[experiences.length - 1]) {
+            doc.y += layout.spacing.experienceItemAfter;
+          }
         }
       };
 
@@ -613,7 +690,9 @@ export class CvPdfService {
             addText(item.description);
           }
 
-          doc.moveDown(layout.spacing.educationItemAfter);
+          if (item !== educations[educations.length - 1]) {
+            doc.moveDown(layout.spacing.educationItemAfter);
+          }
         }
       };
 
@@ -654,7 +733,9 @@ export class CvPdfService {
             });
           }
 
-          doc.moveDown(layout.spacing.certificationItemAfter);
+          if (item !== certifications[certifications.length - 1]) {
+            doc.moveDown(layout.spacing.certificationItemAfter);
+          }
         }
       };
 
