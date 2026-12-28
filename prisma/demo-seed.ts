@@ -2,8 +2,9 @@ import 'dotenv/config';
 import * as argon2 from 'argon2';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '../generated/prisma/client';
-import { access, copyFile, mkdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { access } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { v2 as cloudinary } from 'cloudinary';
 
 const IDS = {
   company: '11111111-1111-4111-8111-111111111111',
@@ -834,6 +835,74 @@ async function seedCandidateMatches(
   }
 }
 
+/**
+ * Uploads Emma Jansen's demo profile photo to Cloudinary.
+ * The operation is idempotent and runs after the database transaction.
+ */
+async function seedEmmaProfilePhoto(prisma: PrismaClient): Promise<void> {
+  const candidateProfileId = IDS.candidates[0].profile;
+
+  const candidateProfile = await prisma.candidate.findUnique({
+    where: { id: candidateProfileId },
+    select: {
+      photoPublicId: true,
+    },
+  });
+
+  if (!candidateProfile) {
+    throw new Error('Emma Jansen candidate profile was not found.');
+  }
+
+  if (candidateProfile.photoPublicId) {
+    console.log('Emma Jansen profile photo already configured.');
+    return;
+  }
+
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  const apiKey = process.env.CLOUDINARY_API_KEY;
+  const apiSecret = process.env.CLOUDINARY_API_SECRET;
+
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new Error(
+      'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET are required to seed the demo profile photo.',
+    );
+  }
+
+  const sourcePath = resolve(
+    process.cwd(),
+    'prisma',
+    'assets',
+    'emma-jansen-placeholder.png',
+  );
+
+  await access(sourcePath);
+
+  cloudinary.config({
+    cloud_name: cloudName,
+    api_key: apiKey,
+    api_secret: apiSecret,
+    secure: true,
+  });
+
+  const uploadResult = await cloudinary.uploader.upload(sourcePath, {
+    folder: 'matchit/profile-photos',
+    public_id: 'emma-jansen-placeholder',
+    overwrite: true,
+    resource_type: 'image',
+  });
+
+  await prisma.candidate.update({
+    where: { id: candidateProfileId },
+    data: {
+      photoPublicId: uploadResult.public_id,
+      photoPath: null,
+    },
+  });
+
+  console.log('Emma Jansen profile photo uploaded to Cloudinary.');
+  console.log(`Cloudinary public ID: ${uploadResult.public_id}`);
+}
+
 async function main() {
   if (process.env.DEMO_SEED_ENABLED !== 'true') {
     throw new Error(
@@ -1070,48 +1139,6 @@ async function main() {
           }
 
           candidateProfileIds.push(ids.profile);
-
-          // EMMA'S DEMO PROFILE PHOTO
-
-          if (index === 0) {
-            const candidateProfile = await tx.candidate.findUnique({
-              where: { id: ids.profile },
-              select: { photoPath: true },
-            });
-
-            if (candidateProfile && !candidateProfile.photoPath) {
-              const sourcePath = resolve(
-                process.cwd(),
-                'prisma',
-                'assets',
-                'emma-jansen-placeholder.png',
-              );
-
-              await access(sourcePath);
-
-              const storageRoot = resolve(
-                process.env.CV_UPLOAD_DIR ?? join(process.cwd(), 'uploads'),
-              );
-
-              const photoPath = join(
-                'profile-photos',
-                'emma-jansen-placeholder.png',
-              );
-
-              const destinationDirectory = join(storageRoot, 'profile-photos');
-
-              await mkdir(destinationDirectory, { recursive: true });
-
-              await copyFile(sourcePath, join(storageRoot, photoPath));
-
-              await tx.candidate.update({
-                where: { id: ids.profile },
-                data: { photoPath },
-              });
-
-              console.log('Emma Jansen profile photo configured.');
-            }
-          }
         }
 
         // PROFESSIONAL PROFILES
@@ -1384,6 +1411,9 @@ async function main() {
       },
     );
 
+    // Upload the demo profile photo after the database transaction succeeds.
+    await seedEmmaProfilePhoto(prisma);
+
     console.log('Demo seed completed successfully.');
     console.log(
       'Created or verified demo company, accounts, profiles, skills, 23 jobs, match records and applications.',
@@ -1393,10 +1423,14 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(
-    'Demo seed failed:',
-    error instanceof Error ? error.message : 'Unknown error',
-  );
+main().catch((error: unknown) => {
+  console.error('Demo seed failed:');
+
+  if (error instanceof Error) {
+    console.error(error.stack ?? error.message);
+  } else {
+    console.dir(error, { depth: 10 });
+  }
+
   process.exit(1);
 });

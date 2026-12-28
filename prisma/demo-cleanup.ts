@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client';
+import { v2 as cloudinary } from 'cloudinary';
 
 const IDS = {
   company: '11111111-1111-4111-8111-111111111111',
@@ -90,8 +91,6 @@ async function main() {
   const candidateUserIds = IDS.candidates.map((item) => item.user);
   const candidateProfileIds = IDS.candidates.map((item) => item.profile);
   const jobIds = IDS.jobs;
-  const skillIds = IDS.skills.map((item) => item.id);
-
   const expectedApplications = [
     `${IDS.candidates[0].profile}:${IDS.jobs[0]}`,
     `${IDS.candidates[1].profile}:${IDS.jobs[1]}`,
@@ -103,8 +102,15 @@ async function main() {
   const prisma = new PrismaClient({ adapter });
 
   try {
+    // Capture Emma's Cloudinary public ID before deleting her profile.
+    const emmaProfile = await prisma.candidate.findUnique({
+      where: { id: IDS.candidates[0].profile },
+      select: { photoPublicId: true },
+    });
+
+    const emmaPhotoPublicId = emmaProfile?.photoPublicId ?? null;
+
     const result = await prisma.$transaction(async (tx) => {
-      // Verify the demo company identity.
       const company = await tx.company.findUnique({
         where: { id: IDS.company },
       });
@@ -119,7 +125,6 @@ async function main() {
         throw new Error('Demo company identity check failed. Nothing deleted.');
       }
 
-      // Verify recruiter identity and email.
       const recruiterUser = await tx.user.findUnique({
         where: { id: IDS.recruiterUser },
       });
@@ -139,7 +144,6 @@ async function main() {
       const recruiterProfile = await tx.recruiter.findUnique({
         where: { id: IDS.recruiter },
       });
-
       const recruiterProfileByUser = await tx.recruiter.findUnique({
         where: { userId: IDS.recruiterUser },
       });
@@ -155,7 +159,6 @@ async function main() {
         );
       }
 
-      // Verify candidate accounts and profiles.
       for (let index = 0; index < IDS.candidates.length; index++) {
         const ids = IDS.candidates[index];
         const user = await tx.user.findUnique({
@@ -193,7 +196,6 @@ async function main() {
         }
       }
 
-      // Refuse to remove a company or recruiter with other jobs.
       const otherCompanyJobs = await tx.job.count({
         where: {
           companyId: IDS.company,
@@ -221,7 +223,6 @@ async function main() {
         );
       }
 
-      // Verify all demo job IDs belong to the demo company and recruiter.
       const demoJobs = await tx.job.findMany({
         where: { id: { in: jobIds } },
         select: { id: true, companyId: true, createdByRecruiterId: true },
@@ -237,7 +238,6 @@ async function main() {
         throw new Error('Demo job identity check failed. Nothing deleted.');
       }
 
-      // The seed creates four applications. Refuse unexpected ones.
       const relatedApplications = await tx.application.findMany({
         where: {
           OR: [
@@ -248,19 +248,20 @@ async function main() {
         select: { candidateId: true, jobId: true },
       });
 
+      const expectedApplicationSet = new Set(expectedApplications);
       const actualApplicationKeys = relatedApplications.map(
         (item) => `${item.candidateId}:${item.jobId}`,
       );
 
       if (
-        actualApplicationKeys.some((key) => !expectedApplications.includes(key))
+        actualApplicationKeys.length !== expectedApplications.length ||
+        actualApplicationKeys.some((key) => !expectedApplicationSet.has(key))
       ) {
         throw new Error(
           'Unexpected applications are linked to demo records. Nothing deleted.',
         );
       }
 
-      // The seed does not create match records. Do not delete user-created matches.
       const relatedMatches = await tx.match.count({
         where: {
           OR: [
@@ -276,7 +277,6 @@ async function main() {
         );
       }
 
-      // Delete only relationships belonging to the fixed demo profiles/jobs.
       const applicationsDeleted = await tx.application.deleteMany({
         where: {
           candidateId: { in: candidateProfileIds },
@@ -308,7 +308,6 @@ async function main() {
         where: { id: { in: [...candidateUserIds, IDS.recruiterUser] } },
       });
 
-      // Remove only fixed-ID demo skills, and only when no other records use them.
       let skillsDeleted = 0;
 
       for (const skill of IDS.skills) {
@@ -354,6 +353,44 @@ async function main() {
       };
     });
 
+    // Remove Emma's Cloudinary asset only after database cleanup succeeds.
+    if (emmaPhotoPublicId) {
+      const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+      const apiKey = process.env.CLOUDINARY_API_KEY;
+      const apiSecret = process.env.CLOUDINARY_API_SECRET;
+
+      if (!cloudName || !apiKey || !apiSecret) {
+        throw new Error(
+          'Database cleanup succeeded, but Cloudinary credentials are missing. The photo was not deleted.',
+        );
+      }
+
+      cloudinary.config({
+        cloud_name: cloudName,
+        api_key: apiKey,
+        api_secret: apiSecret,
+        secure: true,
+      });
+
+      const deletionResult = await cloudinary.uploader.destroy(
+        emmaPhotoPublicId,
+        { resource_type: 'image' },
+      );
+
+      if (
+        deletionResult.result !== 'ok' &&
+        deletionResult.result !== 'not found'
+      ) {
+        throw new Error(
+          `Database cleanup succeeded, but Cloudinary deletion returned: ${deletionResult.result}`,
+        );
+      }
+
+      console.log('Emma Jansen Cloudinary profile photo deleted.');
+    } else {
+      console.log('No Emma Jansen Cloudinary profile photo found.');
+    }
+
     console.log('Demo cleanup completed successfully.');
     console.log('Deleted demo records:', result);
   } finally {
@@ -361,10 +398,14 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(
-    'Demo cleanup failed:',
-    error instanceof Error ? error.message : 'Unknown error',
-  );
+main().catch((error: unknown) => {
+  console.error('Demo cleanup failed:');
+
+  if (error instanceof Error) {
+    console.error(error.stack ?? error.message);
+  } else {
+    console.dir(error, { depth: 10 });
+  }
+
   process.exit(1);
 });
