@@ -18,21 +18,14 @@ const DEFAULT_SECTIONS: CvSectionId[] = [
   'languages',
 ];
 
-const PAGE_MARGIN = 45;
-const SIDEBAR_WIDTH = 135;
-const COLUMN_GAP = 22;
 const BODY_COLOR = '#222222';
 const MUTED_COLOR = '#666666';
-const PHOTO_SIZE = 75;
-const PHOTO_BORDER_COLOR = '#e5e7eb';
-const PHOTO_BORDER_WIDTH = 1.5;
-const CONTACT_ICON_SIZE = 12;
-const CONTACT_ICON_GAP = 6;
 
 @Injectable()
 export class CvPdfService {
   async generate(profile: CvProfile, options: GenerateCvDto): Promise<Buffer> {
     const template = getCvTemplate(options.template ?? 'modern');
+    const layout = template.layoutConfig;
     const sections = options.sections ?? DEFAULT_SECTIONS;
     const content = options.content;
 
@@ -59,14 +52,17 @@ export class CvPdfService {
     const boldFont =
       template.fontFamily === 'Times-Roman' ? 'Times-Bold' : 'Helvetica-Bold';
 
-    const pageWidth = 595.28;
+    const pageWidth = layout.page.width;
+
     const mainX = isTwoColumn
-      ? PAGE_MARGIN + SIDEBAR_WIDTH + COLUMN_GAP
-      : PAGE_MARGIN;
+      ? layout.page.marginLeft +
+        layout.columns.sidebarWidth +
+        layout.columns.gap
+      : layout.page.marginLeft;
 
     const mainWidth = isTwoColumn
-      ? pageWidth - mainX - PAGE_MARGIN
-      : pageWidth - PAGE_MARGIN * 2;
+      ? pageWidth - mainX - layout.page.marginRight
+      : pageWidth - layout.page.marginLeft - layout.page.marginRight;
 
     const photoBuffer = options.includePhoto
       ? await this.loadProfilePhoto(profile.photoPath)
@@ -75,10 +71,10 @@ export class CvPdfService {
     const doc = new PDFDocument({
       size: 'A4',
       margins: {
-        top: 45,
-        bottom: 45,
+        top: layout.page.marginTop,
+        bottom: layout.page.marginBottom,
         left: mainX,
-        right: PAGE_MARGIN,
+        right: layout.page.marginRight,
       },
       info: {
         Title: `CV - ${fullName}`,
@@ -110,7 +106,7 @@ export class CvPdfService {
           .fillColor(options.color ?? BODY_COLOR)
           .text(value, {
             width: mainWidth,
-            lineGap: options.lineGap ?? 2,
+            lineGap: options.lineGap ?? layout.typography.lineGap,
           });
       };
 
@@ -120,11 +116,11 @@ export class CvPdfService {
             ? title.toUpperCase()
             : title;
 
-        doc.moveDown(0.9);
+        doc.moveDown(layout.spacing.sectionBefore);
 
         doc
           .font(boldFont)
-          .fontSize(13)
+          .fontSize(layout.typography.sectionHeadingSize)
           .fillColor(template.accentColor)
           .text(headingText, { width: mainWidth });
 
@@ -138,9 +134,9 @@ export class CvPdfService {
             .lineWidth(0.7)
             .stroke();
 
-          doc.moveDown(0.6);
+          doc.moveDown(layout.spacing.sectionAfterDivider);
         } else {
-          doc.moveDown(0.4);
+          doc.moveDown(layout.spacing.sectionAfterHeading);
         }
       };
 
@@ -149,7 +145,7 @@ export class CvPdfService {
 
         doc
           .font(boldFont)
-          .fontSize(11)
+          .fontSize(layout.typography.itemHeadingSize)
           .fillColor(BODY_COLOR)
           .text(value, { width: mainWidth });
       };
@@ -201,7 +197,7 @@ export class CvPdfService {
         type: ContactIconType,
         x: number,
         y: number,
-        size = CONTACT_ICON_SIZE,
+        size = layout.contact.iconSize,
       ) => {
         const centerY = y + size / 2;
 
@@ -276,7 +272,7 @@ export class CvPdfService {
         if (heading) {
           doc
             .font(boldFont)
-            .fontSize(11)
+            .fontSize(layout.typography.itemHeadingSize)
             .fillColor(BODY_COLOR)
             .text(heading, {
               width: mainWidth,
@@ -287,7 +283,7 @@ export class CvPdfService {
         if (detailsText) {
           doc
             .font(bodyFont)
-            .fontSize(9)
+            .fontSize(layout.typography.metadataSize)
             .fillColor(MUTED_COLOR)
             .text(`${heading ? ' | ' : ''}${detailsText}`, {
               width: mainWidth,
@@ -298,31 +294,35 @@ export class CvPdfService {
       const renderProfilePhoto = (x: number, y: number) => {
         if (!photoBuffer) return;
 
-        const centerX = x + PHOTO_SIZE / 2;
-        const centerY = y + PHOTO_SIZE / 2;
-        const radius = PHOTO_SIZE / 2;
+        const photoSize = layout.photo.size;
+        const centerX = x + photoSize / 2;
+        const centerY = y + photoSize / 2;
+        const radius = photoSize / 2;
 
         doc.save();
         doc.circle(centerX, centerY, radius).clip();
+
         doc.image(photoBuffer, x, y, {
-          cover: [PHOTO_SIZE, PHOTO_SIZE],
+          cover: [photoSize, photoSize],
           align: 'center',
           valign: 'center',
         });
+
         doc.restore();
 
         doc.save();
         doc
-          .circle(centerX, centerY, radius - PHOTO_BORDER_WIDTH / 2)
-          .lineWidth(PHOTO_BORDER_WIDTH)
-          .strokeColor(PHOTO_BORDER_COLOR)
+          .circle(centerX, centerY, radius - layout.photo.borderWidth / 2)
+          .lineWidth(layout.photo.borderWidth)
+          .strokeColor(layout.photo.borderColor)
           .stroke();
+
         doc.restore();
       };
 
       const renderHeader = () => {
         const headerWidth = photoBuffer
-          ? mainWidth - PHOTO_SIZE - 16
+          ? mainWidth - layout.photo.size - 16
           : mainWidth;
 
         doc
@@ -353,12 +353,15 @@ export class CvPdfService {
             doc.moveDown(0.5);
 
             for (const detail of contactDetails) {
-              doc.font(bodyFont).fontSize(9).fillColor(MUTED_COLOR);
+              doc
+                .font(bodyFont)
+                .fontSize(layout.typography.metadataSize)
+                .fillColor(MUTED_COLOR);
 
               const contactY = doc.y;
               const textWidth = doc.widthOfString(detail.value);
               const rowWidth = Math.min(
-                textWidth + CONTACT_ICON_SIZE + CONTACT_ICON_GAP,
+                textWidth + layout.contact.iconSize + layout.contact.iconGap,
                 headerWidth,
               );
 
@@ -371,14 +374,17 @@ export class CvPdfService {
 
               doc
                 .font(bodyFont)
-                .fontSize(9)
+                .fontSize(layout.typography.metadataSize)
                 .fillColor(MUTED_COLOR)
                 .text(
                   detail.value,
-                  rowX + CONTACT_ICON_SIZE + CONTACT_ICON_GAP,
+                  rowX + layout.contact.iconSize + layout.contact.iconGap,
                   contactY,
                   {
-                    width: headerWidth - CONTACT_ICON_SIZE - CONTACT_ICON_GAP,
+                    width:
+                      headerWidth -
+                      layout.contact.iconSize -
+                      layout.contact.iconGap,
                     lineGap: 1,
                   },
                 );
@@ -394,28 +400,36 @@ export class CvPdfService {
       const renderSidebar = () => {
         if (!isTwoColumn) return;
 
-        const sidebarX = PAGE_MARGIN;
-        const sidebarTextWidth = SIDEBAR_WIDTH - 18;
+        const sidebarX = layout.page.marginLeft;
+        const sidebarTextWidth = layout.columns.sidebarWidth - 18;
         const sidebarColor = template.id === 'creative' ? '#f3edff' : '#f1f5f9';
 
         doc
           .save()
-          .rect(0, 0, SIDEBAR_WIDTH + PAGE_MARGIN + 5, doc.page.height)
+          .rect(
+            0,
+            0,
+            layout.columns.sidebarWidth + layout.page.marginLeft + 5,
+            doc.page.height,
+          )
           .fill(sidebarColor)
           .restore();
 
-        let sidebarY = 55;
+        let sidebarY = layout.photo.sidebarTop;
 
         if (photoBuffer) {
-          const photoX = (SIDEBAR_WIDTH - PHOTO_SIZE) / 2 + 18;
+          const photoX =
+            (layout.columns.sidebarWidth - layout.photo.size) / 2 +
+            layout.photo.sidebarOffsetX;
+
           renderProfilePhoto(photoX, sidebarY);
-          sidebarY += PHOTO_SIZE + 18;
+          sidebarY += layout.photo.size + layout.photo.sidebarGap;
         }
 
         const addSidebarHeading = (title: string) => {
           doc
             .font(boldFont)
-            .fontSize(10)
+            .fontSize(layout.typography.sidebarHeadingSize)
             .fillColor(template.accentColor)
             .text(title.toUpperCase(), sidebarX + 9, sidebarY, {
               width: sidebarTextWidth,
@@ -429,11 +443,11 @@ export class CvPdfService {
 
           doc
             .font(bodyFont)
-            .fontSize(8.5)
+            .fontSize(layout.typography.sidebarBodySize)
             .fillColor(BODY_COLOR)
             .text(value, sidebarX + 9, sidebarY, {
               width: sidebarTextWidth,
-              lineGap: 2,
+              lineGap: layout.typography.lineGap,
             });
 
           sidebarY = doc.y + 6;
@@ -446,12 +460,17 @@ export class CvPdfService {
           if (!value) return;
 
           const iconX = sidebarX + 9;
-          const textX = iconX + CONTACT_ICON_SIZE + CONTACT_ICON_GAP;
+          const textX =
+            iconX + layout.contact.iconSize + layout.contact.iconGap;
           const textWidth =
-            sidebarTextWidth - CONTACT_ICON_SIZE - CONTACT_ICON_GAP;
-          const fontSize = type === 'email' ? 7 : 8.5;
+            sidebarTextWidth - layout.contact.iconSize - layout.contact.iconGap;
 
-          renderContactIcon(type, iconX, sidebarY + 1, 10);
+          const fontSize =
+            type === 'email'
+              ? layout.typography.sidebarEmailSize
+              : layout.typography.sidebarBodySize;
+
+          renderContactIcon(type, iconX, sidebarY + 1);
 
           doc
             .font(bodyFont)
@@ -459,7 +478,7 @@ export class CvPdfService {
             .fillColor(BODY_COLOR)
             .text(value, textX, sidebarY, {
               width: textWidth,
-              lineGap: 2,
+              lineGap: layout.typography.lineGap,
               lineBreak: false,
             });
 
@@ -513,9 +532,9 @@ export class CvPdfService {
       const renderPhoto = () => {
         if (!photoBuffer || isTwoColumn) return;
 
-        const photoX = mainX + mainWidth - PHOTO_SIZE;
+        const photoX = mainX + mainWidth - layout.photo.size;
 
-        renderProfilePhoto(photoX, 45);
+        renderProfilePhoto(photoX, layout.page.marginTop);
       };
 
       const renderSummary = () => {
@@ -551,14 +570,12 @@ export class CvPdfService {
 
           renderInlineItem(experienceHeading, experienceDetails);
 
-          // Add breathing room between the heading and description.
           if (item.description) {
-            doc.y += 4;
+            doc.y += layout.spacing.itemDescriptionBefore;
             addText(item.description);
           }
 
-          // Add spacing before the next experience item.
-          doc.y += 7;
+          doc.y += layout.spacing.experienceItemAfter;
         }
       };
 
@@ -587,7 +604,7 @@ export class CvPdfService {
 
           if (educationDetails) {
             addText(educationDetails, {
-              size: 9,
+              size: layout.typography.metadataSize,
               color: MUTED_COLOR,
             });
           }
@@ -596,7 +613,7 @@ export class CvPdfService {
             addText(item.description);
           }
 
-          doc.moveDown(0.5);
+          doc.moveDown(layout.spacing.educationItemAfter);
         }
       };
 
@@ -633,11 +650,11 @@ export class CvPdfService {
           if (credentialDetails.length) {
             addText(credentialDetails.join(' | '), {
               color: MUTED_COLOR,
-              size: 8.5,
+              size: layout.typography.sidebarBodySize,
             });
           }
 
-          doc.moveDown(0.4);
+          doc.moveDown(layout.spacing.certificationItemAfter);
         }
       };
 
@@ -680,7 +697,7 @@ export class CvPdfService {
 
       // Restore the main content cursor after rendering the sidebar.
       doc.x = mainX;
-      doc.y = 45;
+      doc.y = layout.page.marginTop;
 
       renderPhoto();
       renderHeader();
