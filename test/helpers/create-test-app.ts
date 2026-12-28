@@ -6,10 +6,15 @@ import {
   EMAIL_PROVIDER,
   EmailProvider,
 } from '../../src/email/email-provider.interface';
+import { CloudinaryService } from '../../src/cloudinary/cloudinary.service';
 
 interface CreateTestAppOptions {
   disableRateLimit?: boolean;
   emailProvider?: EmailProvider;
+  cloudinaryService?: Pick<
+    CloudinaryService,
+    'uploadPhoto' | 'getPhoto' | 'deletePhoto'
+  >;
 }
 
 export async function createTestApp(
@@ -29,6 +34,12 @@ export async function createTestApp(
     testingModule
       .overrideProvider(EMAIL_PROVIDER)
       .useValue(options.emailProvider);
+  }
+
+  if (options.cloudinaryService) {
+    testingModule
+      .overrideProvider(CloudinaryService)
+      .useValue(options.cloudinaryService);
   }
 
   const moduleFixture = await testingModule.compile();

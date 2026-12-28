@@ -3,15 +3,20 @@
 
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/database/prisma.service';
+import { CloudinaryService } from '../src/cloudinary/cloudinary.service';
 import * as argon2 from 'argon2';
 import request, { Response } from 'supertest';
 import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { createTestApp } from './helpers/create-test-app';
-import { existsSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
 
 interface LoginResponse {
   accessToken: string;
+}
+
+interface StoredPhoto {
+  buffer: Buffer;
+  mimeType: string;
 }
 
 describe('27 - Candidate Photo (e2e)', () => {
@@ -25,11 +30,50 @@ describe('27 - Candidate Photo (e2e)', () => {
   const emailPrefix = 'e2e-candidate-photo-';
   const baseUrl = '/api/v1/candidates/me/photo';
 
+  const storedPhotos = new Map<string, StoredPhoto>();
+  let uploadSequence = 0;
+
+  const cloudinaryServiceMock: Pick<
+    CloudinaryService,
+    'uploadPhoto' | 'getPhoto' | 'deletePhoto'
+  > = {
+    uploadPhoto: jest.fn((buffer: Buffer, candidateId: string) => {
+      uploadSequence += 1;
+
+      const publicId = `matchit/profile-photos/${candidateId}-${uploadSequence}`;
+
+      storedPhotos.set(publicId, {
+        buffer: Buffer.from(buffer),
+        mimeType: 'image/png',
+      });
+
+      return Promise.resolve({ publicId });
+    }),
+
+    getPhoto: jest.fn((publicId: string) => {
+      const photo = storedPhotos.get(publicId);
+
+      if (!photo) {
+        throw new Error('Photo not found');
+      }
+
+      return Promise.resolve({
+        publicId,
+        mimeType: photo.mimeType,
+        stream: Readable.from([photo.buffer]),
+      });
+    }),
+
+    deletePhoto: jest.fn((publicId: string) => {
+      storedPhotos.delete(publicId);
+      return Promise.resolve();
+    }),
+  };
+
   const auth = (token: string) => ({
     Authorization: `Bearer ${token}`,
   });
 
-  // Minimal PNG data with a valid PNG signature.
   const createPngContent = () =>
     Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), randomBytes(64)]);
 
@@ -53,7 +97,13 @@ describe('27 - Candidate Photo (e2e)', () => {
   };
 
   beforeAll(async () => {
-    app = await createTestApp();
+    storedPhotos.clear();
+    uploadSequence = 0;
+
+    app = await createTestApp({
+      cloudinaryService: cloudinaryServiceMock,
+    });
+
     prisma = app.get(PrismaService);
 
     const password = 'TestPassword123!';
@@ -109,34 +159,9 @@ describe('27 - Candidate Photo (e2e)', () => {
   });
 
   afterAll(async () => {
+    storedPhotos.clear();
+
     if (prisma) {
-      const candidates = await prisma.candidate.findMany({
-        where: {
-          user: {
-            email: {
-              startsWith: emailPrefix,
-            },
-          },
-        },
-        select: {
-          photoPath: true,
-        },
-      });
-
-      const storageRoot =
-        process.env.CV_UPLOAD_DIR || join(process.cwd(), 'uploads');
-
-      // Clean up any remaining physical profile photos.
-      for (const candidate of candidates) {
-        if (candidate.photoPath) {
-          const photoPath = join(storageRoot, candidate.photoPath);
-
-          if (existsSync(photoPath)) {
-            unlinkSync(photoPath);
-          }
-        }
-      }
-
       await prisma.candidate.deleteMany({
         where: {
           user: {
@@ -208,6 +233,7 @@ describe('27 - Candidate Photo (e2e)', () => {
       });
 
       expect(candidate?.photoPath).toBeNull();
+      expect(candidate?.photoPublicId).toBeNull();
 
       await request(app.getHttpServer())
         .get(baseUrl)
@@ -235,18 +261,15 @@ describe('27 - Candidate Photo (e2e)', () => {
         },
       });
 
-      expect(candidate?.photoPath).toEqual(expect.any(String));
+      expect(candidate?.photoPath).toBeNull();
+      expect(candidate?.photoPublicId).toEqual(expect.any(String));
 
-      const normalizedPath = candidate.photoPath.replace(/\\/g, '/');
+      if (!candidate?.photoPublicId) {
+        throw new Error('Candidate photo public ID was not saved');
+      }
 
-      expect(normalizedPath).toMatch(/^profile-photos\/[0-9a-f-]+\.png$/);
-
-      const storageRoot =
-        process.env.CV_UPLOAD_DIR || join(process.cwd(), 'uploads');
-
-      const absolutePhotoPath = join(storageRoot, candidate.photoPath);
-
-      expect(existsSync(absolutePhotoPath)).toBe(true);
+      expect(storedPhotos.has(candidate.photoPublicId)).toBe(true);
+      expect(cloudinaryServiceMock.uploadPhoto).toHaveBeenCalled();
     });
 
     it('should reject an invalid image file', async () => {
@@ -290,28 +313,31 @@ describe('27 - Candidate Photo (e2e)', () => {
       expect((response.body as Buffer).subarray(0, 8)).toEqual(
         Buffer.from('89504e470d0a1a0a', 'hex'),
       );
+
+      expect(cloudinaryServiceMock.getPhoto).toHaveBeenCalled();
     });
   });
 
   describe('Profile photo replacement', () => {
-    it('should replace an existing profile photo and remove the old file', async () => {
+    it('should replace an existing profile photo and remove the old asset', async () => {
       const oldCandidate = await prisma.candidate.findUnique({
         where: {
           id: candidateId,
         },
         select: {
-          photoPath: true,
+          photoPublicId: true,
         },
       });
 
-      expect(oldCandidate?.photoPath).toEqual(expect.any(String));
+      expect(oldCandidate?.photoPublicId).toEqual(expect.any(String));
 
-      const storageRoot =
-        process.env.CV_UPLOAD_DIR || join(process.cwd(), 'uploads');
+      if (!oldCandidate?.photoPublicId) {
+        throw new Error('Existing candidate photo public ID was not found');
+      }
 
-      const oldPhotoAbsolutePath = join(storageRoot, oldCandidate.photoPath);
+      const oldPublicId = oldCandidate.photoPublicId;
 
-      expect(existsSync(oldPhotoAbsolutePath)).toBe(true);
+      expect(storedPhotos.has(oldPublicId)).toBe(true);
 
       const newPhotoContent = createPngContent();
 
@@ -331,15 +357,21 @@ describe('27 - Candidate Photo (e2e)', () => {
           id: candidateId,
         },
         select: {
+          photoPublicId: true,
           photoPath: true,
         },
       });
 
-      expect(updatedCandidate?.photoPath).toEqual(expect.any(String));
-      expect(updatedCandidate?.photoPath).not.toBe(oldCandidate?.photoPath);
+      expect(updatedCandidate?.photoPublicId).toEqual(expect.any(String));
+      expect(updatedCandidate?.photoPublicId).not.toBe(oldPublicId);
+      expect(updatedCandidate?.photoPath).toBeNull();
 
-      // The old physical photo must be removed after replacement.
-      expect(existsSync(oldPhotoAbsolutePath)).toBe(false);
+      expect(storedPhotos.has(oldPublicId)).toBe(false);
+      if (!updatedCandidate?.photoPublicId) {
+        throw new Error('Updated candidate photo public ID was not saved');
+      }
+
+      expect(storedPhotos.has(updatedCandidate.photoPublicId)).toBe(true);
 
       const responseAfterReplacement = await request(app.getHttpServer())
         .get(baseUrl)
@@ -355,24 +387,25 @@ describe('27 - Candidate Photo (e2e)', () => {
   });
 
   describe('Profile photo deletion', () => {
-    it('should delete the profile photo and its physical file', async () => {
+    it('should delete the profile photo and its Cloudinary asset', async () => {
       const candidate = await prisma.candidate.findUnique({
         where: {
           id: candidateId,
         },
         select: {
-          photoPath: true,
+          photoPublicId: true,
         },
       });
 
-      expect(candidate?.photoPath).toEqual(expect.any(String));
+      expect(candidate?.photoPublicId).toEqual(expect.any(String));
 
-      const storageRoot =
-        process.env.CV_UPLOAD_DIR || join(process.cwd(), 'uploads');
+      if (!candidate?.photoPublicId) {
+        throw new Error('Candidate photo public ID was not found');
+      }
 
-      const absolutePhotoPath = join(storageRoot, candidate.photoPath);
+      const publicId = candidate.photoPublicId;
 
-      expect(existsSync(absolutePhotoPath)).toBe(true);
+      expect(storedPhotos.has(publicId)).toBe(true);
 
       await request(app.getHttpServer())
         .delete(baseUrl)
@@ -385,8 +418,11 @@ describe('27 - Candidate Photo (e2e)', () => {
         },
       });
 
+      expect(updatedCandidate?.photoPublicId).toBeNull();
       expect(updatedCandidate?.photoPath).toBeNull();
-      expect(existsSync(absolutePhotoPath)).toBe(false);
+      expect(storedPhotos.has(publicId)).toBe(false);
+
+      expect(cloudinaryServiceMock.deletePhoto).toHaveBeenCalledWith(publicId);
     });
 
     it('should reject retrieval after the photo has been deleted', async () => {
