@@ -104,7 +104,7 @@ export class CloudinaryService {
     return {
       publicId,
       mimeType,
-      stream: Readable.from(buffer),
+      stream: Readable.from([buffer]),
     };
   }
 
