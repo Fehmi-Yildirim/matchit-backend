@@ -71,6 +71,19 @@ export class CandidatesService {
         cvConsentAt: true,
         createdAt: true,
         updatedAt: true,
+        phoneNumber: true,
+        dateOfBirth: true,
+        address: true,
+        postalCode: true,
+        city: true,
+        country: true,
+        gender: true,
+        employmentSituation: true,
+        minimumHoursPerWeek: true,
+        maximumHoursPerWeek: true,
+        workingHoursType: true,
+        availableForWork: true,
+        drivingLicenseCategories: true,
       },
     });
 
@@ -93,9 +106,7 @@ export class CandidatesService {
 
   async create(userId: string, dto: CreateCandidateDto) {
     const user = await this.prisma.user.findUnique({
-      where: {
-        id: userId,
-      },
+      where: { id: userId },
       select: {
         id: true,
         role: true,
@@ -113,14 +124,14 @@ export class CandidatesService {
     }
 
     const existingCandidate = await this.prisma.candidate.findUnique({
-      where: {
-        userId,
-      },
+      where: { userId },
     });
 
     if (existingCandidate) {
       throw new ConflictException('Candidate profile already exists');
     }
+
+    this.validateWorkingHours(dto.minimumHoursPerWeek, dto.maximumHoursPerWeek);
 
     return this.prisma.candidate.create({
       data: {
@@ -135,25 +146,51 @@ export class CandidatesService {
           ? new Date(dto.availabilityDate)
           : undefined,
         remotePreference: dto.remotePreference,
+
+        // Personal information
+        phoneNumber: dto.phoneNumber,
+        dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : undefined,
+        address: dto.address,
+        postalCode: dto.postalCode,
+        city: dto.city,
+        country: dto.country,
+        gender: dto.gender,
+
+        // Employment preferences
+        employmentSituation: dto.employmentSituation,
+        minimumHoursPerWeek: dto.minimumHoursPerWeek,
+        maximumHoursPerWeek: dto.maximumHoursPerWeek,
+        workingHoursType: dto.workingHoursType,
+        availableForWork: dto.availableForWork,
+
+        // Additional information
+        drivingLicenseCategories: dto.drivingLicenseCategories,
       },
     });
   }
-
   async updateMe(userId: string, dto: UpdateCandidateDto) {
     const candidate = await this.prisma.candidate.findUnique({
-      where: {
-        userId,
-      },
+      where: { userId },
     });
 
     if (!candidate) {
       throw new NotFoundException('Candidate profile not found');
     }
 
+    const minimumHours =
+      dto.minimumHoursPerWeek === undefined
+        ? candidate.minimumHoursPerWeek
+        : dto.minimumHoursPerWeek;
+
+    const maximumHours =
+      dto.maximumHoursPerWeek === undefined
+        ? candidate.maximumHoursPerWeek
+        : dto.maximumHoursPerWeek;
+
+    this.validateWorkingHours(minimumHours, maximumHours);
+
     return this.prisma.candidate.update({
-      where: {
-        userId,
-      },
+      where: { userId },
       data: {
         headline: dto.headline,
         summary: dto.summary,
@@ -168,6 +205,30 @@ export class CandidatesService {
               ? null
               : new Date(dto.availabilityDate),
         remotePreference: dto.remotePreference,
+
+        // Personal information
+        phoneNumber: dto.phoneNumber,
+        dateOfBirth:
+          dto.dateOfBirth === undefined
+            ? undefined
+            : dto.dateOfBirth === null
+              ? null
+              : new Date(dto.dateOfBirth),
+        address: dto.address,
+        postalCode: dto.postalCode,
+        city: dto.city,
+        country: dto.country,
+        gender: dto.gender,
+
+        // Employment preferences
+        employmentSituation: dto.employmentSituation,
+        minimumHoursPerWeek: dto.minimumHoursPerWeek,
+        maximumHoursPerWeek: dto.maximumHoursPerWeek,
+        workingHoursType: dto.workingHoursType,
+        availableForWork: dto.availableForWork,
+
+        // Additional information
+        drivingLicenseCategories: dto.drivingLicenseCategories,
       },
     });
   }
@@ -563,6 +624,23 @@ export class CandidatesService {
     return {
       message: 'Profile photo deleted successfully',
     };
+  }
+
+  private validateWorkingHours(
+    minimumHours?: number | null,
+    maximumHours?: number | null,
+  ): void {
+    if (
+      minimumHours !== undefined &&
+      minimumHours !== null &&
+      maximumHours !== undefined &&
+      maximumHours !== null &&
+      minimumHours > maximumHours
+    ) {
+      throw new BadRequestException(
+        'Minimum working hours cannot exceed maximum working hours',
+      );
+    }
   }
 
   private getPhotoUrl(

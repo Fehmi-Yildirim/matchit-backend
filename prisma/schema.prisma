@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -28,6 +29,92 @@ enum UserStatus {
   DELETED
 }
 
+enum CandidateGender {
+  MALE
+  FEMALE
+  NON_BINARY
+  OTHER
+  PREFER_NOT_TO_SAY
+}
+
+enum EmploymentSituation {
+  EMPLOYED
+  JOB_SEEKER
+  STUDENT
+  SELF_EMPLOYED
+  OTHER
+}
+
+enum WorkingHoursType {
+  OFFICE_HOURS
+  VARIABLE_SHIFTS
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  FREELANCE
+  INTERNSHIP
+}
+
+enum WorkMode {
+  REMOTE
+  HYBRID
+  ONSITE
+  FLEXIBLE
+}
+
+enum JobStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  CLOSED
+  ARCHIVED
+}
+
+enum SkillCategory {
+  FRONTEND
+  BACKEND
+  FULLSTACK
+  MOBILE
+  DEVOPS
+  CLOUD
+  DATA
+  AI_ML
+  SECURITY
+  DATABASE
+  TESTING
+  PROJECT_MANAGEMENT
+  DESIGN
+  OTHER
+}
+
+enum CandidateSkillSource {
+  SELF_REPORTED
+  CV
+  AI_EXTRACTED
+  ASSESSMENT
+  VERIFIED
+  RECRUITER_CONFIRMED
+}
+
+enum LanguageProficiency {
+  BASIC
+  CONVERSATIONAL
+  PROFESSIONAL
+  FLUENT
+  NATIVE
+}
+
+enum ApplicationStatus {
+  PENDING
+  REVIEWING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
 model User {
   id                  String               @id @default(uuid()) @db.Uuid
   email               String               @unique
@@ -39,6 +126,7 @@ model User {
   isDemo              Boolean              @default(false)
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
+
   contentTranslations ContentTranslation[]
   passwordResetTokens PasswordResetToken[]
 
@@ -49,8 +137,8 @@ model User {
 }
 
 model Candidate {
-  id               String              @id @default(uuid()) @db.Uuid
-  userId           String              @unique @db.Uuid
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @unique @db.Uuid
   headline         String?
   summary          String?
   location         String?
@@ -59,12 +147,9 @@ model Candidate {
   currency         String?
   availabilityDate DateTime?
   remotePreference String?
+
   photoPath     String?
   photoPublicId String?
-  workExperiences  WorkExperience[]
-  educations       Education[]
-  certifications   Certification[]
-  languages        CandidateLanguage[]
 
   cvPath             String?
   cvOriginalName     String?
@@ -74,13 +159,41 @@ model Candidate {
   cvRetentionConsent Boolean   @default(false)
   cvConsentAt        DateTime?
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  // Personal information
+  phoneNumber String?
+  dateOfBirth DateTime?
+  address     String?
+  postalCode  String?
+  city        String?
+  country     String?
+  gender      CandidateGender?
 
+  // Employment preferences
+  employmentSituation EmploymentSituation?
+  minimumHoursPerWeek Int?
+  maximumHoursPerWeek Int?
+  workingHoursType    WorkingHoursType?
+  availableForWork    Boolean?
+
+  // Additional information
+  drivingLicenseCategories String[] @default([])
+
+  // Relations
   user            User             @relation(fields: [userId], references: [id])
+  workExperiences WorkExperience[]
+  educations      Education[]
+  certifications  Certification[]
+  languages       CandidateLanguage[]
   candidateSkills CandidateSkill[]
   matches         Match[]
   applications    Application[]
+  courses         CandidateCourse[]
+
+  // Multilingual profile content
+  profileTranslations CandidateProfileTranslation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@map("candidates")
 }
@@ -150,29 +263,6 @@ model Job {
   @@map("jobs")
 }
 
-enum EmploymentType {
-  FULL_TIME
-  PART_TIME
-  CONTRACT
-  FREELANCE
-  INTERNSHIP
-}
-
-enum WorkMode {
-  REMOTE
-  HYBRID
-  ONSITE
-  FLEXIBLE
-}
-
-enum JobStatus {
-  DRAFT
-  PUBLISHED
-  PAUSED
-  CLOSED
-  ARCHIVED
-}
-
 model Skill {
   id          String        @id @default(uuid()) @db.Uuid
   name        String
@@ -186,23 +276,6 @@ model Skill {
   jobRequirements JobRequirement[]
 
   @@map("skills")
-}
-
-enum SkillCategory {
-  FRONTEND
-  BACKEND
-  FULLSTACK
-  MOBILE
-  DEVOPS
-  CLOUD
-  DATA
-  AI_ML
-  SECURITY
-  DATABASE
-  TESTING
-  PROJECT_MANAGEMENT
-  DESIGN
-  OTHER
 }
 
 model CandidateSkill {
@@ -224,15 +297,6 @@ model CandidateSkill {
   @@index([candidateId])
   @@index([skillId])
   @@map("candidate_skills")
-}
-
-enum CandidateSkillSource {
-  SELF_REPORTED
-  CV
-  AI_EXTRACTED
-  ASSESSMENT
-  VERIFIED
-  RECRUITER_CONFIRMED
 }
 
 model WorkExperience {
@@ -302,14 +366,6 @@ model CandidateLanguage {
 
   @@unique([candidateId, language])
   @@map("candidate_languages")
-}
-
-enum LanguageProficiency {
-  BASIC
-  CONVERSATIONAL
-  PROFESSIONAL
-  FLUENT
-  NATIVE
 }
 
 model JobRequirement {
@@ -396,14 +452,6 @@ model Application {
   @@map("applications")
 }
 
-enum ApplicationStatus {
-  PENDING
-  REVIEWING
-  ACCEPTED
-  REJECTED
-  WITHDRAWN
-}
-
 model ContentPage {
   id        String   @id @default(uuid()) @db.Uuid
   createdAt DateTime @default(now())
@@ -451,4 +499,53 @@ model PasswordResetToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("password_reset_tokens")
+}
+
+model CandidateProfileTranslation {
+  id           String   @id @default(uuid()) @db.Uuid
+  candidateId  String   @db.Uuid
+  locale       String   @db.VarChar(2)
+  headline     String?
+  summary      String?
+  competencies String[] @default([])
+  interests    String[] @default([])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([candidateId, locale])
+  @@index([candidateId])
+  @@map("candidate_profile_translations")
+}
+
+model CandidateCourse {
+  id          String   @id @default(uuid()) @db.Uuid
+  candidateId String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  translations CandidateCourseTranslation[]
+
+  @@index([candidateId])
+  @@map("candidate_courses")
+}
+
+model CandidateCourseTranslation {
+  id          String   @id @default(uuid()) @db.Uuid
+  courseId    String   @db.Uuid
+  locale      String   @db.VarChar(2)
+  name        String
+  institution String?
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course CandidateCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, locale])
+  @@index([courseId])
+  @@map("candidate_course_translations")
 }
