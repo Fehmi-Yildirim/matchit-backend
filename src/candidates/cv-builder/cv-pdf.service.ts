@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
+import { CloudinaryService } from '../../cloudinary/cloudinary.service';
 import { CvBuilderService } from './cv-builder.service';
 import { GenerateCvDto, CvSectionId } from './dto/generate-cv.dto';
 import { getCvTemplate } from './cv-template.registry';
@@ -23,6 +24,8 @@ const MUTED_COLOR = '#666666';
 
 @Injectable()
 export class CvPdfService {
+  constructor(private readonly cloudinaryService: CloudinaryService) {}
+
   async generate(profile: CvProfile, options: GenerateCvDto): Promise<Buffer> {
     const template = getCvTemplate(options.template ?? 'modern');
     const layout = template.layoutConfig;
@@ -65,7 +68,7 @@ export class CvPdfService {
       : pageWidth - layout.page.marginLeft - layout.page.marginRight;
 
     const photoBuffer = options.includePhoto
-      ? await this.loadProfilePhoto(profile.photoPath)
+      ? await this.loadProfilePhoto(profile.photoPublicId, profile.photoPath)
       : null;
 
     const doc = new PDFDocument({
@@ -802,8 +805,30 @@ export class CvPdfService {
   }
 
   private async loadProfilePhoto(
+    photoPublicId?: string | null,
     photoPath?: string | null,
   ): Promise<Buffer | null> {
+    if (photoPublicId) {
+      try {
+        const photo = await this.cloudinaryService.getPhoto(photoPublicId);
+
+        // PDFKit supports JPEG and PNG, but not WebP.
+        if (!['image/jpeg', 'image/png'].includes(photo.mimeType)) {
+          return null;
+        }
+
+        const chunks: Uint8Array[] = [];
+
+        for await (const chunk of photo.stream) {
+          chunks.push(Buffer.from(chunk));
+        }
+
+        return Buffer.concat(chunks);
+      } catch {
+        return null;
+      }
+    }
+
     if (!photoPath) {
       return null;
     }
