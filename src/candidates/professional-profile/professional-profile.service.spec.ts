@@ -5,6 +5,7 @@ import { ProfessionalProfileService } from './professional-profile.service';
 
 describe('ProfessionalProfileService', () => {
   let service: ProfessionalProfileService;
+
   let prisma: {
     candidate: {
       findUnique: jest.Mock;
@@ -31,6 +32,18 @@ describe('ProfessionalProfileService', () => {
       delete: jest.Mock;
     };
     candidateLanguage: {
+      findMany: jest.Mock;
+      findFirst: jest.Mock;
+      create: jest.Mock;
+      update: jest.Mock;
+      delete: jest.Mock;
+    };
+    candidateProfileTranslation: {
+      findMany: jest.Mock;
+      upsert: jest.Mock;
+      deleteMany: jest.Mock;
+    };
+    candidateCourse: {
       findMany: jest.Mock;
       findFirst: jest.Mock;
       create: jest.Mock;
@@ -72,6 +85,18 @@ describe('ProfessionalProfileService', () => {
         delete: jest.fn(),
       },
       candidateLanguage: {
+        findMany: jest.fn().mockResolvedValue([]),
+        findFirst: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+      },
+      candidateProfileTranslation: {
+        findMany: jest.fn().mockResolvedValue([]),
+        upsert: jest.fn(),
+        deleteMany: jest.fn(),
+      },
+      candidateCourse: {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn(),
         create: jest.fn(),
@@ -299,6 +324,326 @@ describe('ProfessionalProfileService', () => {
           proficiency: LanguageProficiency.NATIVE,
         }),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('profile translations', () => {
+    it('returns profile translations for the candidate', async () => {
+      const translations = [
+        {
+          id: recordId,
+          candidateId,
+          locale: 'nl',
+          headline: 'Softwareontwikkelaar',
+        },
+      ];
+
+      prisma.candidateProfileTranslation.findMany.mockResolvedValue(
+        translations,
+      );
+
+      const result = await service.findProfileTranslations(userId);
+
+      expect(result).toEqual(translations);
+      expect(prisma.candidateProfileTranslation.findMany).toHaveBeenCalledWith({
+        where: { candidateId },
+        orderBy: { locale: 'asc' },
+      });
+    });
+
+    it('creates a profile translation', async () => {
+      const dto = {
+        locale: 'nl',
+        headline: 'Softwareontwikkelaar',
+        summary: 'Ervaren softwareontwikkelaar',
+        competencies: ['React', 'TypeScript'],
+        interests: ['Technology'],
+      };
+
+      prisma.candidateProfileTranslation.upsert.mockResolvedValue({
+        id: recordId,
+        candidateId,
+        ...dto,
+      });
+
+      await service.upsertProfileTranslation(userId, dto);
+
+      expect(prisma.candidateProfileTranslation.upsert).toHaveBeenCalledWith({
+        where: {
+          candidateId_locale: {
+            candidateId,
+            locale: 'nl',
+          },
+        },
+        create: {
+          candidateId,
+          locale: 'nl',
+          headline: dto.headline,
+          summary: dto.summary,
+          competencies: dto.competencies,
+          interests: dto.interests,
+        },
+        update: {
+          headline: dto.headline,
+          summary: dto.summary,
+          competencies: dto.competencies,
+          interests: dto.interests,
+        },
+      });
+    });
+
+    it('updates an existing profile translation through upsert', async () => {
+      const dto = {
+        locale: 'en',
+        headline: 'Software Developer',
+      };
+
+      prisma.candidateProfileTranslation.upsert.mockResolvedValue({
+        id: recordId,
+        candidateId,
+        ...dto,
+      });
+
+      await service.upsertProfileTranslation(userId, dto);
+
+      expect(prisma.candidateProfileTranslation.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            candidateId_locale: {
+              candidateId,
+              locale: 'en',
+            },
+          },
+          update: {
+            headline: 'Software Developer',
+          },
+        }),
+      );
+    });
+
+    it('deletes a profile translation', async () => {
+      prisma.candidateProfileTranslation.deleteMany.mockResolvedValue({
+        count: 1,
+      });
+
+      const result = await service.removeProfileTranslation(userId, 'nl');
+
+      expect(result).toEqual({
+        message: 'Profile translation deleted successfully',
+      });
+
+      expect(
+        prisma.candidateProfileTranslation.deleteMany,
+      ).toHaveBeenCalledWith({
+        where: {
+          candidateId,
+          locale: 'nl',
+        },
+      });
+    });
+
+    it('throws when the profile translation does not exist', async () => {
+      prisma.candidateProfileTranslation.deleteMany.mockResolvedValue({
+        count: 0,
+      });
+
+      await expect(
+        service.removeProfileTranslation(userId, 'nl'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('courses', () => {
+    it('returns courses with translations for the candidate', async () => {
+      const courses = [
+        {
+          id: recordId,
+          candidateId,
+          translations: [
+            {
+              locale: 'nl',
+              name: 'React Training',
+            },
+          ],
+        },
+      ];
+
+      prisma.candidateCourse.findMany.mockResolvedValue(courses);
+
+      const result = await service.findCourses(userId);
+
+      expect(result).toEqual(courses);
+      expect(prisma.candidateCourse.findMany).toHaveBeenCalledWith({
+        where: { candidateId },
+        include: {
+          translations: {
+            orderBy: { locale: 'asc' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+
+    it('creates a course with translations', async () => {
+      const dto = {
+        translations: [
+          {
+            locale: 'nl',
+            name: 'React Training',
+            institution: 'Tech Academy',
+            description: 'Advanced React course',
+          },
+          {
+            locale: 'en',
+            name: 'React Training',
+            institution: 'Tech Academy',
+            description: 'Advanced React course',
+          },
+        ],
+      };
+
+      prisma.candidateCourse.create.mockResolvedValue({
+        id: recordId,
+        candidateId,
+        translations: dto.translations,
+      });
+
+      await service.createCourse(userId, dto);
+
+      expect(prisma.candidateCourse.create).toHaveBeenCalledWith({
+        data: {
+          candidateId,
+          translations: {
+            create: [
+              {
+                locale: 'nl',
+                name: 'React Training',
+                institution: 'Tech Academy',
+                description: 'Advanced React course',
+              },
+              {
+                locale: 'en',
+                name: 'React Training',
+                institution: 'Tech Academy',
+                description: 'Advanced React course',
+              },
+            ],
+          },
+        },
+        include: {
+          translations: {
+            orderBy: { locale: 'asc' },
+          },
+        },
+      });
+    });
+
+    it('updates course translations', async () => {
+      const dto = {
+        translations: [
+          {
+            locale: 'en',
+            name: 'Advanced React Training',
+          },
+        ],
+      };
+
+      prisma.candidateCourse.findFirst.mockResolvedValue({
+        id: recordId,
+      });
+
+      prisma.candidateCourse.update.mockResolvedValue({
+        id: recordId,
+        candidateId,
+        translations: dto.translations,
+      });
+
+      await service.updateCourse(userId, recordId, dto);
+
+      expect(prisma.candidateCourse.findFirst).toHaveBeenCalledWith({
+        where: {
+          id: recordId,
+          candidateId,
+        },
+        select: { id: true },
+      });
+
+      expect(prisma.candidateCourse.update).toHaveBeenCalledWith({
+        where: { id: recordId },
+        data: {
+          translations: {
+            deleteMany: {},
+            create: [
+              {
+                locale: 'en',
+                name: 'Advanced React Training',
+                institution: undefined,
+                description: undefined,
+              },
+            ],
+          },
+        },
+        include: {
+          translations: {
+            orderBy: { locale: 'asc' },
+          },
+        },
+      });
+    });
+
+    it('rejects updates to courses not owned by the candidate', async () => {
+      prisma.candidateCourse.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.updateCourse(userId, recordId, {
+          translations: [
+            {
+              locale: 'nl',
+              name: 'Updated course',
+            },
+          ],
+        }),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(prisma.candidateCourse.update).not.toHaveBeenCalled();
+    });
+
+    it('deletes a course owned by the candidate', async () => {
+      prisma.candidateCourse.findFirst.mockResolvedValue({
+        id: recordId,
+      });
+
+      prisma.candidateCourse.delete.mockResolvedValue({
+        id: recordId,
+      });
+
+      const result = await service.removeCourse(userId, recordId);
+
+      expect(prisma.candidateCourse.findFirst).toHaveBeenCalledWith({
+        where: {
+          id: recordId,
+          candidateId,
+        },
+        select: { id: true },
+      });
+
+      expect(prisma.candidateCourse.delete).toHaveBeenCalledWith({
+        where: { id: recordId },
+      });
+
+      expect(result).toEqual({
+        message: 'Course deleted successfully',
+      });
+    });
+
+    it('rejects deleting courses not owned by the candidate', async () => {
+      prisma.candidateCourse.findFirst.mockResolvedValue(null);
+
+      await expect(service.removeCourse(userId, recordId)).rejects.toThrow(
+        NotFoundException,
+      );
+
+      expect(prisma.candidateCourse.delete).not.toHaveBeenCalled();
     });
   });
 });

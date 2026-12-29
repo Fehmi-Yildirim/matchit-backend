@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -6,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -20,6 +22,9 @@ import { JwtStrategy } from '../../auth/strategies/jwt.strategy';
 import { UserRole } from '../../../generated/prisma/enums';
 
 import {
+  UpsertProfileTranslationDto,
+  CreateCourseDto,
+  UpdateCourseDto,
   CreateWorkExperienceDto,
   UpdateWorkExperienceDto,
   CreateEducationDto,
@@ -184,5 +189,71 @@ export class ProfessionalProfileController {
   @Delete('languages/:id')
   removeLanguage(@Req() req: AuthRequest, @Param('id') id: string) {
     return this.professionalProfileService.removeLanguage(req.user.id, id);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Candidate profile translations
+  // ---------------------------------------------------------------------------
+
+  @Get('profile-translations')
+  findProfileTranslations(@Req() req: AuthRequest) {
+    return this.professionalProfileService.findProfileTranslations(req.user.id);
+  }
+
+  @Put('profile-translations/:locale')
+  upsertProfileTranslation(
+    @Req() req: AuthRequest,
+    @Param('locale') locale: string,
+    @Body() dto: UpsertProfileTranslationDto,
+  ) {
+    if (dto.locale !== locale) {
+      throw new BadRequestException(
+        'The locale in the URL must match the locale in the request body',
+      );
+    }
+
+    return this.professionalProfileService.upsertProfileTranslation(
+      req.user.id,
+      dto,
+    );
+  }
+
+  @Delete('profile-translations/:locale')
+  removeProfileTranslation(
+    @Req() req: AuthRequest,
+    @Param('locale') locale: string,
+  ) {
+    return this.professionalProfileService.removeProfileTranslation(
+      req.user.id,
+      locale,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Courses
+  // ---------------------------------------------------------------------------
+
+  @Get('courses')
+  findCourses(@Req() req: AuthRequest) {
+    return this.professionalProfileService.findCourses(req.user.id);
+  }
+
+  @Post('courses')
+  createCourse(@Req() req: AuthRequest, @Body() dto: CreateCourseDto) {
+    return this.professionalProfileService.createCourse(req.user.id, dto);
+  }
+
+  @Patch('courses/:id')
+  updateCourse(
+    @Req() req: AuthRequest,
+    @Param('id') id: string,
+    @Body() dto: UpdateCourseDto,
+  ) {
+    return this.professionalProfileService.updateCourse(req.user.id, id, dto);
+  }
+
+  @Delete('courses/:id')
+  removeCourse(@Req() req: AuthRequest, @Param('id') id: string) {
+    return this.professionalProfileService.removeCourse(req.user.id, id);
   }
 }

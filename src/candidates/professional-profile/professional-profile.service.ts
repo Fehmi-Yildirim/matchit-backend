@@ -5,6 +5,9 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import {
+  UpsertProfileTranslationDto,
+  CreateCourseDto,
+  UpdateCourseDto,
   CreateWorkExperienceDto,
   UpdateWorkExperienceDto,
   CreateEducationDto,
@@ -468,5 +471,188 @@ export class ProfessionalProfileService {
     });
 
     return { message: 'Language deleted successfully' };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Candidate profile translations
+  // ---------------------------------------------------------------------------
+
+  async findProfileTranslations(userId: string) {
+    const candidate = await this.getCandidate(userId);
+
+    return this.prisma.candidateProfileTranslation.findMany({
+      where: { candidateId: candidate.id },
+      orderBy: { locale: 'asc' },
+    });
+  }
+
+  async upsertProfileTranslation(
+    userId: string,
+    dto: UpsertProfileTranslationDto,
+  ) {
+    const candidate = await this.getCandidate(userId);
+
+    return this.prisma.candidateProfileTranslation.upsert({
+      where: {
+        candidateId_locale: {
+          candidateId: candidate.id,
+          locale: dto.locale,
+        },
+      },
+      create: {
+        candidateId: candidate.id,
+        locale: dto.locale,
+        headline: dto.headline,
+        summary: dto.summary,
+        competencies: dto.competencies ?? [],
+        interests: dto.interests ?? [],
+      },
+      update: {
+        headline: dto.headline,
+        summary: dto.summary,
+        competencies: dto.competencies,
+        interests: dto.interests,
+      },
+    });
+  }
+
+  async removeProfileTranslation(userId: string, locale: string) {
+    const candidate = await this.getCandidate(userId);
+
+    const result = await this.prisma.candidateProfileTranslation.deleteMany({
+      where: {
+        candidateId: candidate.id,
+        locale,
+      },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundException('Profile translation not found');
+    }
+
+    return {
+      message: 'Profile translation deleted successfully',
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Courses
+  // ---------------------------------------------------------------------------
+
+  async findCourses(userId: string) {
+    const candidate = await this.getCandidate(userId);
+
+    return this.prisma.candidateCourse.findMany({
+      where: {
+        candidateId: candidate.id,
+      },
+      include: {
+        translations: {
+          orderBy: {
+            locale: 'asc',
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+  }
+
+  async createCourse(userId: string, dto: CreateCourseDto) {
+    const candidate = await this.getCandidate(userId);
+
+    return this.prisma.candidateCourse.create({
+      data: {
+        candidateId: candidate.id,
+        translations: {
+          create: dto.translations.map((translation) => ({
+            locale: translation.locale,
+            name: translation.name.trim(),
+            institution: translation.institution?.trim(),
+            description: translation.description,
+          })),
+        },
+      },
+      include: {
+        translations: {
+          orderBy: {
+            locale: 'asc',
+          },
+        },
+      },
+    });
+  }
+
+  async updateCourse(userId: string, id: string, dto: UpdateCourseDto) {
+    const candidate = await this.getCandidate(userId);
+
+    const existing = await this.prisma.candidateCourse.findFirst({
+      where: {
+        id,
+        candidateId: candidate.id,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Course not found');
+    }
+
+    return this.prisma.candidateCourse.update({
+      where: {
+        id: existing.id,
+      },
+      data: dto.translations
+        ? {
+            translations: {
+              deleteMany: {},
+              create: dto.translations.map((translation) => ({
+                locale: translation.locale,
+                name: translation.name.trim(),
+                institution: translation.institution?.trim(),
+                description: translation.description,
+              })),
+            },
+          }
+        : {},
+      include: {
+        translations: {
+          orderBy: {
+            locale: 'asc',
+          },
+        },
+      },
+    });
+  }
+
+  async removeCourse(userId: string, id: string) {
+    const candidate = await this.getCandidate(userId);
+
+    const existing = await this.prisma.candidateCourse.findFirst({
+      where: {
+        id,
+        candidateId: candidate.id,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Course not found');
+    }
+
+    await this.prisma.candidateCourse.delete({
+      where: {
+        id: existing.id,
+      },
+    });
+
+    return {
+      message: 'Course deleted successfully',
+    };
   }
 }
