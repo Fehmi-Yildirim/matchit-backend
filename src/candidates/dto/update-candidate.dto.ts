@@ -35,7 +35,7 @@ export class UpdateCandidateDto {
 
   @IsOptional()
   @IsDateString()
-  availabilityDate?: string;
+  availabilityDate?: string | null;
 
   @IsOptional()
   @IsString()

@@ -161,9 +161,12 @@ export class CandidatesService {
         salaryMin: dto.salaryMin,
         salaryMax: dto.salaryMax,
         currency: dto.currency,
-        availabilityDate: dto.availabilityDate
-          ? new Date(dto.availabilityDate)
-          : undefined,
+        availabilityDate:
+          dto.availabilityDate === undefined
+            ? undefined
+            : dto.availabilityDate === null
+              ? null
+              : new Date(dto.availabilityDate),
         remotePreference: dto.remotePreference,
       },
     });
