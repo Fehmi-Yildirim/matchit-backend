@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { LanguageProficiency } from '../../../generated/prisma/enums';
 import { PrismaService } from '../../database/prisma.service';
 import { ProfessionalProfileService } from './professional-profile.service';
@@ -119,12 +123,83 @@ describe('ProfessionalProfileService', () => {
         educations: [],
         certifications: [],
         languages: [],
+        profileTranslations: [],
+        courses: [],
       });
 
       expect(prisma.candidate.findUnique).toHaveBeenCalledWith({
         where: { userId },
         select: { id: true },
       });
+
+      expect(prisma.workExperience.findMany).toHaveBeenCalledWith({
+        where: { candidateId },
+        orderBy: { startDate: 'desc' },
+      });
+
+      expect(prisma.education.findMany).toHaveBeenCalledWith({
+        where: { candidateId },
+        orderBy: { startDate: 'desc' },
+      });
+
+      expect(prisma.certification.findMany).toHaveBeenCalledWith({
+        where: { candidateId },
+        orderBy: { issueDate: 'desc' },
+      });
+
+      expect(prisma.candidateLanguage.findMany).toHaveBeenCalledWith({
+        where: { candidateId },
+        orderBy: { language: 'asc' },
+      });
+
+      expect(prisma.candidateProfileTranslation.findMany).toHaveBeenCalledWith({
+        where: { candidateId },
+        orderBy: { locale: 'asc' },
+      });
+
+      expect(prisma.candidateCourse.findMany).toHaveBeenCalledWith({
+        where: { candidateId },
+        include: {
+          translations: {
+            orderBy: { locale: 'asc' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+
+    it('returns profile translations and courses in the complete profile', async () => {
+      const translations = [
+        {
+          id: 'translation-1',
+          candidateId,
+          locale: 'nl',
+          headline: 'Softwareontwikkelaar',
+        },
+      ];
+
+      const courses = [
+        {
+          id: 'course-1',
+          candidateId,
+          translations: [
+            {
+              locale: 'nl',
+              name: 'React Training',
+            },
+          ],
+        },
+      ];
+
+      prisma.candidateProfileTranslation.findMany.mockResolvedValue(
+        translations,
+      );
+      prisma.candidateCourse.findMany.mockResolvedValue(courses);
+
+      const result = await service.getProfessionalProfile(userId);
+
+      expect(result.profileTranslations).toEqual(translations);
+      expect(result.courses).toEqual(courses);
     });
 
     it('throws when the candidate profile does not exist', async () => {
@@ -133,6 +208,12 @@ describe('ProfessionalProfileService', () => {
       await expect(service.getProfessionalProfile(userId)).rejects.toThrow(
         NotFoundException,
       );
+
+      expect(prisma.workExperience.findMany).not.toHaveBeenCalled();
+      expect(
+        prisma.candidateProfileTranslation.findMany,
+      ).not.toHaveBeenCalled();
+      expect(prisma.candidateCourse.findMany).not.toHaveBeenCalled();
     });
   });
 
@@ -421,7 +502,7 @@ describe('ProfessionalProfileService', () => {
       );
     });
 
-    it('deletes a profile translation', async () => {
+    it('deletes a Dutch profile translation', async () => {
       prisma.candidateProfileTranslation.deleteMany.mockResolvedValue({
         count: 1,
       });
@@ -440,6 +521,39 @@ describe('ProfessionalProfileService', () => {
           locale: 'nl',
         },
       });
+    });
+
+    it('deletes an English profile translation', async () => {
+      prisma.candidateProfileTranslation.deleteMany.mockResolvedValue({
+        count: 1,
+      });
+
+      const result = await service.removeProfileTranslation(userId, 'en');
+
+      expect(result).toEqual({
+        message: 'Profile translation deleted successfully',
+      });
+
+      expect(
+        prisma.candidateProfileTranslation.deleteMany,
+      ).toHaveBeenCalledWith({
+        where: {
+          candidateId,
+          locale: 'en',
+        },
+      });
+    });
+
+    it('rejects unsupported profile translation locales', async () => {
+      await expect(
+        service.removeProfileTranslation(userId, 'de'),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(
+        prisma.candidateProfileTranslation.deleteMany,
+      ).not.toHaveBeenCalled();
+
+      expect(prisma.candidate.findUnique).not.toHaveBeenCalled();
     });
 
     it('throws when the profile translation does not exist', async () => {

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -73,31 +74,52 @@ export class ProfessionalProfileService {
   async getProfessionalProfile(userId: string) {
     const candidate = await this.getCandidate(userId);
 
-    const [workExperiences, educations, certifications, languages] =
-      await Promise.all([
-        this.prisma.workExperience.findMany({
-          where: { candidateId: candidate.id },
-          orderBy: { startDate: 'desc' },
-        }),
-        this.prisma.education.findMany({
-          where: { candidateId: candidate.id },
-          orderBy: { startDate: 'desc' },
-        }),
-        this.prisma.certification.findMany({
-          where: { candidateId: candidate.id },
-          orderBy: { issueDate: 'desc' },
-        }),
-        this.prisma.candidateLanguage.findMany({
-          where: { candidateId: candidate.id },
-          orderBy: { language: 'asc' },
-        }),
-      ]);
+    const [
+      workExperiences,
+      educations,
+      certifications,
+      languages,
+      profileTranslations,
+      courses,
+    ] = await Promise.all([
+      this.prisma.workExperience.findMany({
+        where: { candidateId: candidate.id },
+        orderBy: { startDate: 'desc' },
+      }),
+      this.prisma.education.findMany({
+        where: { candidateId: candidate.id },
+        orderBy: { startDate: 'desc' },
+      }),
+      this.prisma.certification.findMany({
+        where: { candidateId: candidate.id },
+        orderBy: { issueDate: 'desc' },
+      }),
+      this.prisma.candidateLanguage.findMany({
+        where: { candidateId: candidate.id },
+        orderBy: { language: 'asc' },
+      }),
+      this.prisma.candidateProfileTranslation.findMany({
+        where: { candidateId: candidate.id },
+        orderBy: { locale: 'asc' },
+      }),
+      this.prisma.candidateCourse.findMany({
+        where: { candidateId: candidate.id },
+        include: {
+          translations: {
+            orderBy: { locale: 'asc' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
 
     return {
       workExperiences,
       educations,
       certifications,
       languages,
+      profileTranslations,
+      courses,
     };
   }
 
@@ -517,6 +539,10 @@ export class ProfessionalProfileService {
   }
 
   async removeProfileTranslation(userId: string, locale: string) {
+    if (!['nl', 'en'].includes(locale)) {
+      throw new BadRequestException('Unsupported profile translation locale');
+    }
+
     const candidate = await this.getCandidate(userId);
 
     const result = await this.prisma.candidateProfileTranslation.deleteMany({
