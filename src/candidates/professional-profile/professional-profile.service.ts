@@ -84,6 +84,11 @@ export class ProfessionalProfileService {
     ] = await Promise.all([
       this.prisma.workExperience.findMany({
         where: { candidateId: candidate.id },
+        include: {
+          translations: {
+            orderBy: { locale: 'asc' },
+          },
+        },
         orderBy: { startDate: 'desc' },
       }),
       this.prisma.education.findMany({
@@ -132,6 +137,11 @@ export class ProfessionalProfileService {
 
     return this.prisma.workExperience.findMany({
       where: { candidateId: candidate.id },
+      include: {
+        translations: {
+          orderBy: { locale: 'asc' },
+        },
+      },
       orderBy: { startDate: 'desc' },
     });
   }
@@ -148,13 +158,23 @@ export class ProfessionalProfileService {
     return this.prisma.workExperience.create({
       data: {
         candidateId: candidate.id,
-        jobTitle: dto.jobTitle,
-        companyName: dto.companyName,
         employmentType: dto.employmentType,
         startDate,
         endDate,
         isCurrent,
-        description: dto.description,
+        translations: {
+          create: dto.translations.map((translation) => ({
+            locale: translation.locale,
+            jobTitle: translation.jobTitle.trim(),
+            companyName: translation.companyName.trim(),
+            description: translation.description?.trim(),
+          })),
+        },
+      },
+      include: {
+        translations: {
+          orderBy: { locale: 'asc' },
+        },
       },
     });
   }
@@ -174,9 +194,10 @@ export class ProfessionalProfileService {
       throw new NotFoundException('Work experience not found');
     }
 
-    const startDate = dto.startDate
-      ? new Date(dto.startDate)
-      : existing.startDate;
+    const startDate =
+      dto.startDate !== undefined
+        ? new Date(dto.startDate)
+        : existing.startDate;
 
     const isCurrent = dto.isCurrent ?? existing.isCurrent;
 
@@ -191,13 +212,28 @@ export class ProfessionalProfileService {
     return this.prisma.workExperience.update({
       where: { id: existing.id },
       data: {
-        jobTitle: dto.jobTitle,
-        companyName: dto.companyName,
         employmentType: dto.employmentType,
-        startDate: dto.startDate ? startDate : undefined,
+        startDate: dto.startDate !== undefined ? startDate : undefined,
         endDate,
         isCurrent,
-        description: dto.description,
+        ...(dto.translations !== undefined
+          ? {
+              translations: {
+                deleteMany: {},
+                create: dto.translations.map((translation) => ({
+                  locale: translation.locale,
+                  jobTitle: translation.jobTitle.trim(),
+                  companyName: translation.companyName.trim(),
+                  description: translation.description?.trim(),
+                })),
+              },
+            }
+          : {}),
+      },
+      include: {
+        translations: {
+          orderBy: { locale: 'asc' },
+        },
       },
     });
   }

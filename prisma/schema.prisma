@@ -302,20 +302,35 @@ model CandidateSkill {
 model WorkExperience {
   id             String          @id @default(uuid()) @db.Uuid
   candidateId    String          @db.Uuid
-  jobTitle       String
-  companyName    String
   employmentType EmploymentType?
   startDate      DateTime
   endDate        DateTime?
   isCurrent      Boolean         @default(false)
-  description    String?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
-  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  candidate    Candidate                    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  translations WorkExperienceTranslation[]
 
   @@index([candidateId])
   @@map("candidate_work_experiences")
+}
+
+model WorkExperienceTranslation {
+  id               String   @id @default(uuid()) @db.Uuid
+  workExperienceId String   @db.Uuid
+  locale           String   @db.VarChar(2)
+  jobTitle          String
+  companyName       String
+  description       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  workExperience WorkExperience @relation(fields: [workExperienceId], references: [id], onDelete: Cascade)
+
+  @@unique([workExperienceId, locale])
+  @@index([workExperienceId])
+  @@map("candidate_work_experience_translations")
 }
 
 model Education {

@@ -23,63 +23,75 @@ export class CvBuilderService {
         firstName: true,
         lastName: true,
         email: true,
-        candidate: {
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Candidate profile not found');
+    }
+
+    const candidate = await this.prisma.candidate.findUnique({
+      where: { userId },
+      select: {
+        headline: true,
+        summary: true,
+        location: true,
+        photoPath: true,
+        photoPublicId: true,
+        workExperiences: {
+          orderBy: { startDate: 'desc' },
           select: {
-            headline: true,
-            summary: true,
-            location: true,
-            photoPath: true,
-            photoPublicId: true,
-            workExperiences: {
-              orderBy: { startDate: 'desc' },
+            employmentType: true,
+            startDate: true,
+            endDate: true,
+            isCurrent: true,
+            translations: {
+              orderBy: { locale: 'asc' },
               select: {
+                locale: true,
                 jobTitle: true,
                 companyName: true,
-                employmentType: true,
-                startDate: true,
-                endDate: true,
-                isCurrent: true,
                 description: true,
               },
             },
-            educations: {
-              orderBy: { startDate: 'desc' },
-              select: {
-                institutionName: true,
-                degree: true,
-                fieldOfStudy: true,
-                startDate: true,
-                endDate: true,
-                description: true,
-              },
-            },
-            certifications: {
-              orderBy: { issueDate: 'desc' },
+          },
+        },
+        educations: {
+          orderBy: { startDate: 'desc' },
+          select: {
+            institutionName: true,
+            degree: true,
+            fieldOfStudy: true,
+            startDate: true,
+            endDate: true,
+            description: true,
+          },
+        },
+        certifications: {
+          orderBy: { issueDate: 'desc' },
+          select: {
+            name: true,
+            issuingOrganization: true,
+            issueDate: true,
+            expirationDate: true,
+            credentialId: true,
+            credentialUrl: true,
+          },
+        },
+        languages: {
+          select: {
+            language: true,
+            proficiency: true,
+          },
+        },
+        candidateSkills: {
+          select: {
+            proficiencyLevel: true,
+            yearsOfExperience: true,
+            skill: {
               select: {
                 name: true,
-                issuingOrganization: true,
-                issueDate: true,
-                expirationDate: true,
-                credentialId: true,
-                credentialUrl: true,
-              },
-            },
-            languages: {
-              select: {
-                language: true,
-                proficiency: true,
-              },
-            },
-            candidateSkills: {
-              select: {
-                proficiencyLevel: true,
-                yearsOfExperience: true,
-                skill: {
-                  select: {
-                    name: true,
-                    category: true,
-                  },
-                },
+                category: true,
               },
             },
           },
@@ -87,26 +99,37 @@ export class CvBuilderService {
       },
     });
 
-    if (!user?.candidate) {
+    if (!candidate) {
       throw new NotFoundException('Candidate profile not found');
     }
+
+    const workExperiences = candidate.workExperiences.map((experience) => {
+      const translation = experience.translations[0];
+
+      return {
+        ...experience,
+        jobTitle: translation?.jobTitle ?? '',
+        companyName: translation?.companyName ?? '',
+        description: translation?.description ?? null,
+      };
+    });
 
     return {
       personalInfo: {
         firstName: user.firstName,
         lastName: user.lastName,
         email: user.email,
-        location: user.candidate.location,
+        location: candidate.location,
       },
-      photoPath: user.candidate.photoPath,
-      photoPublicId: user.candidate.photoPublicId,
-      headline: user.candidate.headline,
-      summary: user.candidate.summary,
-      workExperiences: user.candidate.workExperiences,
-      educations: user.candidate.educations,
-      certifications: user.candidate.certifications,
-      languages: user.candidate.languages,
-      skills: user.candidate.candidateSkills,
+      photoPath: candidate.photoPath,
+      photoPublicId: candidate.photoPublicId,
+      headline: candidate.headline,
+      summary: candidate.summary,
+      workExperiences,
+      educations: candidate.educations,
+      certifications: candidate.certifications,
+      languages: candidate.languages,
+      skills: candidate.candidateSkills,
     };
   }
 

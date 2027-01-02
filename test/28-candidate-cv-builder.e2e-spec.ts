@@ -256,12 +256,23 @@ describe('28 - Candidate CV Builder (e2e)', () => {
 
     it('should apply content overrides without changing the original profile', async () => {
       const originalExperience = {
-        jobTitle: 'Software Developer',
-        companyName: 'Original Company',
+        translations: [
+          {
+            locale: 'nl',
+            jobTitle: 'Software Developer',
+            companyName: 'Original Company',
+            description: 'Originele werkervaring',
+          },
+          {
+            locale: 'en',
+            jobTitle: 'Software Developer',
+            companyName: 'Original Company',
+            description: 'Original work experience',
+          },
+        ],
         startDate: '2022-01-01',
         endDate: '2023-12-31',
         isCurrent: false,
-        description: 'Original work experience',
       };
 
       await request(app.getHttpServer())
@@ -310,9 +321,20 @@ describe('28 - Candidate CV Builder (e2e)', () => {
       expect(profile.body.workExperiences).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            jobTitle: 'Software Developer',
-            companyName: 'Original Company',
-            description: 'Original work experience',
+            translations: expect.arrayContaining([
+              expect.objectContaining({
+                locale: 'nl',
+                jobTitle: 'Software Developer',
+                companyName: 'Original Company',
+                description: 'Originele werkervaring',
+              }),
+              expect.objectContaining({
+                locale: 'en',
+                jobTitle: 'Software Developer',
+                companyName: 'Original Company',
+                description: 'Original work experience',
+              }),
+            ]) as unknown,
           }),
         ]),
       );
@@ -320,8 +342,12 @@ describe('28 - Candidate CV Builder (e2e)', () => {
       expect(profile.body.workExperiences).not.toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            jobTitle: 'Senior Software Developer',
-            companyName: 'Override Company',
+            translations: expect.arrayContaining([
+              expect.objectContaining({
+                jobTitle: 'Senior Software Developer',
+                companyName: 'Override Company',
+              }),
+            ]) as unknown,
           }),
         ]),
       );

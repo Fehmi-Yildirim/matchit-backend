@@ -1,23 +1,29 @@
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsEnum,
   IsOptional,
-  IsString,
-  MaxLength,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { EmploymentType } from '../../../../generated/prisma/enums';
+import { CreateWorkExperienceTranslationDto } from './create-work-experience-translation.dto';
 
 export class UpdateWorkExperienceDto {
   @IsOptional()
-  @IsString()
-  @MaxLength(150)
-  jobTitle?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(150)
-  companyName?: string;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(2)
+  @ArrayUnique(
+    (translation: CreateWorkExperienceTranslationDto) => translation.locale,
+  )
+  @ValidateNested({ each: true })
+  @Type(() => CreateWorkExperienceTranslationDto)
+  translations?: CreateWorkExperienceTranslationDto[];
 
   @IsOptional()
   @IsEnum(EmploymentType)
@@ -34,9 +40,4 @@ export class UpdateWorkExperienceDto {
   @IsOptional()
   @IsBoolean()
   isCurrent?: boolean;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(2000)
-  description?: string;
 }

@@ -174,12 +174,23 @@ describe('26 - Candidate Professional Profile (e2e)', () => {
     const endpoint = `${baseUrl}/work-experiences`;
 
     const workExperience = {
-      jobTitle: 'Software Developer',
-      companyName: 'MatchIT Test Company',
+      translations: [
+        {
+          locale: 'nl',
+          jobTitle: 'Software Developer',
+          companyName: 'MatchIT Test Company',
+          description: 'E2E test werkervaring',
+        },
+        {
+          locale: 'en',
+          jobTitle: 'Software Developer',
+          companyName: 'MatchIT Test Company',
+          description: 'E2E test work experience',
+        },
+      ],
       startDate: '2022-01-01',
       endDate: '2023-12-31',
       isCurrent: false,
-      description: 'E2E test work experience',
     };
 
     it('should create a work experience', async () => {
@@ -190,8 +201,21 @@ describe('26 - Candidate Professional Profile (e2e)', () => {
         .expect(201);
 
       expect(response.body.id).toBeDefined();
-      expect(response.body.jobTitle).toBe(workExperience.jobTitle);
-      expect(response.body.companyName).toBe(workExperience.companyName);
+      expect(response.body.translations).toHaveLength(2);
+      expect(response.body.translations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            locale: 'nl',
+            jobTitle: 'Software Developer',
+            companyName: 'MatchIT Test Company',
+          }),
+          expect.objectContaining({
+            locale: 'en',
+            jobTitle: 'Software Developer',
+            companyName: 'MatchIT Test Company',
+          }),
+        ]),
+      );
     });
 
     it('should retrieve work experiences through the professional profile', async () => {
@@ -207,6 +231,7 @@ describe('26 - Candidate Professional Profile (e2e)', () => {
         .expect(200);
 
       expect(response.body.workExperiences.length).toBeGreaterThan(0);
+      expect(response.body.workExperiences[0].translations).toBeDefined();
     });
 
     it('should update a work experience', async () => {
@@ -220,11 +245,35 @@ describe('26 - Candidate Professional Profile (e2e)', () => {
         .patch(`${endpoint}/${created.body.id}`)
         .set(auth(candidateToken))
         .send({
-          jobTitle: 'Senior Software Developer',
+          translations: [
+            {
+              locale: 'nl',
+              jobTitle: 'Senior Software Developer',
+              companyName: 'MatchIT Test Company',
+              description: 'Bijgewerkte werkervaring',
+            },
+            {
+              locale: 'en',
+              jobTitle: 'Senior Software Developer',
+              companyName: 'MatchIT Test Company',
+              description: 'Updated work experience',
+            },
+          ],
         })
         .expect(200);
 
-      expect(response.body.jobTitle).toBe('Senior Software Developer');
+      expect(response.body.translations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            locale: 'nl',
+            jobTitle: 'Senior Software Developer',
+          }),
+          expect.objectContaining({
+            locale: 'en',
+            jobTitle: 'Senior Software Developer',
+          }),
+        ]),
+      );
     });
 
     it('should delete a work experience', async () => {
@@ -250,7 +299,15 @@ describe('26 - Candidate Professional Profile (e2e)', () => {
       await request(app.getHttpServer())
         .patch(`${endpoint}/${created.body.id}`)
         .set(auth(secondCandidateToken))
-        .send({ jobTitle: 'Unauthorized update' })
+        .send({
+          translations: [
+            {
+              locale: 'nl',
+              jobTitle: 'Unauthorized update',
+              companyName: 'Unauthorized Company',
+            },
+          ],
+        })
         .expect(404);
     });
 

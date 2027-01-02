@@ -134,6 +134,11 @@ describe('ProfessionalProfileService', () => {
 
       expect(prisma.workExperience.findMany).toHaveBeenCalledWith({
         where: { candidateId },
+        include: {
+          translations: {
+            orderBy: { locale: 'asc' },
+          },
+        },
         orderBy: { startDate: 'desc' },
       });
 
@@ -218,47 +223,92 @@ describe('ProfessionalProfileService', () => {
   });
 
   describe('work experiences', () => {
-    it('returns work experiences for the candidate', async () => {
+    it('returns work experiences with translations for the candidate', async () => {
       await service.findWorkExperiences(userId);
 
       expect(prisma.workExperience.findMany).toHaveBeenCalledWith({
         where: { candidateId },
+        include: {
+          translations: {
+            orderBy: { locale: 'asc' },
+          },
+        },
         orderBy: { startDate: 'desc' },
       });
     });
 
-    it('creates a work experience', async () => {
+    it('creates a work experience with translations', async () => {
       const dto = {
-        jobTitle: 'Software Engineer',
-        companyName: 'MatchIT',
+        translations: [
+          {
+            locale: 'nl',
+            jobTitle: 'Software Engineer',
+            companyName: 'MatchIT',
+            description: 'Verantwoordelijk voor softwareontwikkeling',
+          },
+          {
+            locale: 'en',
+            jobTitle: 'Software Engineer',
+            companyName: 'MatchIT',
+            description: 'Responsible for software development',
+          },
+        ],
         startDate: '2024-01-01',
         isCurrent: true,
       };
 
       prisma.workExperience.create.mockResolvedValue({
         id: recordId,
-        ...dto,
+        candidateId,
+        startDate: new Date(dto.startDate),
+        isCurrent: true,
+        endDate: null,
+        translations: dto.translations,
       });
 
       await service.createWorkExperience(userId, dto);
 
       expect(prisma.workExperience.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
+        data: {
           candidateId,
-          jobTitle: dto.jobTitle,
-          companyName: dto.companyName,
           startDate: new Date(dto.startDate),
           isCurrent: true,
           endDate: null,
-        }) as Record<string, unknown>,
+          translations: {
+            create: [
+              {
+                locale: 'nl',
+                jobTitle: 'Software Engineer',
+                companyName: 'MatchIT',
+                description: 'Verantwoordelijk voor softwareontwikkeling',
+              },
+              {
+                locale: 'en',
+                jobTitle: 'Software Engineer',
+                companyName: 'MatchIT',
+                description: 'Responsible for software development',
+              },
+            ],
+          },
+        },
+        include: {
+          translations: {
+            orderBy: { locale: 'asc' },
+          },
+        },
       });
     });
 
     it('rejects an invalid date range', async () => {
       await expect(
         service.createWorkExperience(userId, {
-          jobTitle: 'Developer',
-          companyName: 'MatchIT',
+          translations: [
+            {
+              locale: 'nl',
+              jobTitle: 'Developer',
+              companyName: 'MatchIT',
+            },
+          ],
           startDate: '2025-01-01',
           endDate: '2024-01-01',
           isCurrent: false,
@@ -271,7 +321,13 @@ describe('ProfessionalProfileService', () => {
 
       await expect(
         service.updateWorkExperience(userId, recordId, {
-          jobTitle: 'Updated title',
+          translations: [
+            {
+              locale: 'nl',
+              jobTitle: 'Updated title',
+              companyName: 'MatchIT',
+            },
+          ],
         }),
       ).rejects.toThrow(NotFoundException);
     });
